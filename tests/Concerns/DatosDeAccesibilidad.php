@@ -73,6 +73,7 @@ trait DatosDeAccesibilidad
         $this->crear(M\HorarioSolicitud::class, ['periodo_id' => $periodo->id, 'estacion_id' => $tulum->id, 'turno_id' => $turno->id, 'solicitante_id' => $captura, 'no_empleado' => $empleado->no_empleado, 'nombre' => $empleado->nombre_completo, 'fecha' => $turno->fecha, 'tipo' => 'cambio_turno', 'jornada_origen' => '07:00 - 15:00', 'nueva_jornada' => '15:00 - 23:00', 'motivo' => 'Cita médica por la mañana.', 'estado' => 'pendiente']);
         $this->crear(M\HorarioConsolidado::class, ['semana_inicio' => now()->startOfWeek()->toDateString(), 'ruta' => 'x.xlsx', 'nombre' => 'x.xlsx', 'turnos' => 2, 'cambios' => 0]);
 
+        $this->crear(M\VacacionConsolidado::class, ['semana_inicio' => now()->startOfWeek()->toDateString(), 'ruta' => 'x.xlsx', 'nombre' => 'x.xlsx', 'salen' => 1, 'entran' => 1, 'personas' => 2]);
         $this->sembrarVacaciones($tulum, $empleado, $anio);
         $this->sembrarInsumos($tulum, $anio, $mes, $captura);
         $this->sembrarServicios($tulum, $anio, $mes, $hoy, $captura);

@@ -5,6 +5,7 @@
     $esZona = auth()->user()?->can('gestionar', \App\Models\VacacionPeriodo::class) ?? false;
     $pestanas = [
         ['rol', __('Rol de vacaciones'), route('vacaciones.index'), true],
+        ['semana', __('Semana'), route('vacaciones.semana.index'), true],
         ['solicitudes', $esZona ? __('Solicitudes de cambio') : __('Mis solicitudes'), route('vacaciones.solicitudes.index'), true],
         ['mias', __('Mis vacaciones'), route('vacaciones.mi.show'), auth()->user()?->empleado_id !== null],
         ['importar', __('Subir rol'), route('vacaciones.importar.create'), $esZona],

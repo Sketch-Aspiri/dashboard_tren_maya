@@ -13,6 +13,7 @@ use App\Models\HorarioSolicitud;
 use App\Models\PtarRegistro;
 use App\Models\SolicitudInsumo;
 use App\Models\User;
+use App\Models\VacacionConsolidado;
 use App\Models\VacacionPeriodo;
 use App\Models\VacacionPlan;
 use App\Models\VacacionSolicitud;
@@ -338,6 +339,22 @@ final class AvisosEcosistema
             __('Consolidado de horarios listo'),
             __('El consolidado de la semana del :fecha ya se puede descargar.', ['fecha' => $consolidado->semana_inicio->format('d/m/Y')]),
             route('horarios.consolidados.index', [], false),
+        );
+    }
+
+    /** El consolidado semanal de vacaciones ya está listo → Edificio. */
+    public function vacacionConsolidadoListo(VacacionConsolidado $consolidado): void
+    {
+        $this->enviar(
+            fn () => $this->deEdificio(),
+            'vacaciones',
+            __('Vacaciones de la semana'),
+            __('Semana del :fecha: salen :salen y entran :entran.', [
+                'fecha' => $consolidado->semana_inicio->format('d/m/Y'),
+                'salen' => $consolidado->salen,
+                'entran' => $consolidado->entran,
+            ]),
+            route('vacaciones.semana.index', ['semana' => $consolidado->semana_inicio->toDateString()], false),
         );
     }
 

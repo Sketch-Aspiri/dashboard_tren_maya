@@ -74,6 +74,7 @@ use App\Http\Controllers\VacacionConsolidadoController;
 use App\Http\Controllers\VacacionController;
 use App\Http\Controllers\VacacionImportacionController;
 use App\Http\Controllers\VacacionRevisionController;
+use App\Http\Controllers\VacacionSemanaController;
 use App\Http\Controllers\VacacionSolicitudController;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -368,6 +369,9 @@ Route::middleware(['auth', 'verified', 'two-factor.verified', 'solo-personal'])-
     Route::prefix('vacaciones')->name('vacaciones.')->group(function () {
         Route::get('/', [VacacionController::class, 'index'])->name('index');
         Route::get('/solicitudes', [VacacionSolicitudController::class, 'index'])->name('solicitudes.index');
+        Route::get('/semana', [VacacionSemanaController::class, 'index'])->name('semana.index');
+        Route::get('/semana/consolidados/{consolidado}/descargar', [VacacionSemanaController::class, 'descargar'])
+            ->whereNumber('consolidado')->name('semana.descargar');
         Route::get('/importar', [VacacionImportacionController::class, 'create'])->name('importar.create');
         Route::get('/importar/{token}', [VacacionImportacionController::class, 'vistaPrevia'])->name('importar.vista');
         // Selección del año siguiente: cada persona elige entre los periodos del catálogo y la Zona revisa.
@@ -392,6 +396,7 @@ Route::middleware(['auth', 'verified', 'two-factor.verified', 'solo-personal'])-
             Route::post('/seleccion/catalogo/inhabiles', [VacacionCatalogoController::class, 'inhabilStore'])->name('seleccion.catalogo.inhabil.store');
             Route::delete('/seleccion/catalogo/inhabiles/{inhabil}', [VacacionCatalogoController::class, 'inhabilDestroy'])->whereNumber('inhabil')->name('seleccion.catalogo.inhabil.destroy');
 
+            Route::post('/semana/consolidados', [VacacionSemanaController::class, 'generar'])->name('semana.generar');
             Route::post('/importar', [VacacionImportacionController::class, 'store'])->name('importar.store');
             Route::post('/importar/aplicar', [VacacionImportacionController::class, 'aplicar'])->name('importar.aplicar');
             Route::delete('/importar', [VacacionImportacionController::class, 'descartar'])->name('importar.descartar');

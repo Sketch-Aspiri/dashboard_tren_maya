@@ -74,6 +74,13 @@ Schedule::command('horarios:consolidado-semanal')
     ->withoutOverlapping()
     ->onOneServer();
 
+// Cada lunes deja listo el consolidado de quién sale y quién entra de vacaciones (se descarga en /vacaciones/semana).
+Schedule::command('vacaciones:consolidado-semanal')
+    ->weeklyOn(1, (string) config('vacaciones.consolidado_hora', '07:00'))
+    ->timezone('America/Cancun')
+    ->withoutOverlapping()
+    ->onOneServer();
+
 // Avisa a todas las cuentas quién cumple años hoy (un solo aviso al día; ninguno si nadie cumple).
 Schedule::command('cumpleanos:avisar-hoy')
     ->dailyAt((string) config('ecosistema.avisos.cumpleanos_hora', '08:00'))

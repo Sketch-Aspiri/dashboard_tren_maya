@@ -19,6 +19,7 @@ use App\Models\PtarRegistro;
 use App\Models\RegistroDiario;
 use App\Models\SolicitudInsumo;
 use App\Models\SolicitudPapeleria;
+use App\Models\VacacionConsolidado;
 use App\Models\VacacionPeriodo;
 use App\Models\VacacionSolicitud;
 use App\Models\VacacionTramo;
@@ -83,6 +84,7 @@ final class Areas
         VacacionPeriodo::class => 'rrhh',
         VacacionTramo::class => 'rrhh',
         VacacionSolicitud::class => 'rrhh',
+        VacacionConsolidado::class => 'rrhh',
         SolicitudInsumo::class => 'recursos-materiales',
         SolicitudPapeleria::class => 'recursos-materiales',
         AguaRegistro::class => 'recursos-materiales',
