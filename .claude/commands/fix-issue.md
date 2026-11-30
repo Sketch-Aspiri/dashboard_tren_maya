@@ -31,7 +31,6 @@ Use TodoWrite to track the phases of this command.
 **Actions**:
 1. Locate the file(s) involved with `Grep`/`Glob` (route, controller, model, Blade view, Form Request, Policy, as applicable).
 2. Read the full affected path: route → middleware → controller → Form Request/Policy → model/service → view. Don't patch the first symptom you see without understanding why it happens.
-3. If the bug involves data, check whether it depends on fields that `AGENTS.md` marks as **blocked on external information** (final data model, KPIs, charts, reports). If so, say so explicitly — it may not be a bug but an expected gap while dummy data is in use — don't invent the real data model to "fix" it.
 4. If existing tests cover this area, run them first: `php artisan test --filter=...` to confirm the current state.
 
 ---
@@ -65,7 +64,7 @@ Use TodoWrite to track the phases of this command.
 **Actions**:
 1. Run the Phase 3 test — it must now pass (GREEN).
 2. Run the relevant full suite: `php artisan test`.
-3. Run `./vendor/bin/pint --test` if configured.
+3. Run `./vendor/bin/pint --test` on the changed files.
 4. If the bug was visible in the UI, confirm in the browser (or ask the user to confirm) that it no longer occurs.
 
 ---
@@ -76,7 +75,7 @@ Use TodoWrite to track the phases of this command.
 
 **Actions**:
 1. Launch the `code-reviewer` agent on the fix's diff — mandatory for any change, no matter how small.
-2. If the bug touched authentication, 2FA, roles/permissions, user input, file uploads, the CRUD module, or server/Nginx/MySQL configuration, also launch `security-auditor` before considering this resolved.
+2. If the bug touched authentication, 2FA, roles/permissions, user input, file uploads, the ecosystem bridge/SSO, or server/Nginx/MySQL configuration, also launch `security-auditor` before considering this resolved.
 3. Resolve any CRITICAL or HIGH finding before reporting the bug as fixed.
 
 ---
@@ -88,6 +87,6 @@ Report concisely:
 - **Fix applied**: files touched, with `file:line` references.
 - **Test added/updated**: which one, and confirmation it now passes.
 - **Review findings**: anything `code-reviewer`/`security-auditor` flagged, and how it was resolved.
-- **Related pending work**: if the real root cause depends on still-blocked information (data model, KPIs, etc.), say so here instead of leaving it implicit.
+- **Follow-ups**: migrations, `.env` keys, portal tutorial or changes needed in the other repos.
 
 Do not commit the fix unless the user explicitly asks for it.

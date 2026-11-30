@@ -4,8 +4,8 @@
 # Project: Dashboard Jefe de Zona (Tren Maya)
 #
 # This is a fast, deterministic safety net for the handful of mistakes that
-# would be specifically expensive in THIS project: taking the VPN-only
-# dashboard public, exposing MySQL beyond localhost, reopening password SSH,
+# would be specifically expensive in THIS project: exposing admin services
+# to the internet, exposing MySQL beyond localhost, reopening password SSH,
 # leaking .env, or rewriting/force-pushing shared git history. It mirrors the
 # non-negotiables in the repo's AGENTS.md and the global git-safety rules.
 #
@@ -119,7 +119,7 @@ fi
 
 # Opening the MySQL port on the firewall — the DB must never be reachable off-box.
 if [[ "$c" == *"ufw"* ]] && [[ "$c" == *"3306"* ]] && [[ "$c" == *"allow"* ]]; then
-  deny "Blocked: opening port 3306 on the firewall would expose MySQL outside the server, violating the VPN-only access model."
+  deny "Blocked: opening port 3306 on the firewall would expose MySQL outside the server, only ports 80/443 may be public."
 fi
 
 # Re-enabling SSH password authentication — AGENTS.md: "Acceso SSH al servidor solo por llave".
@@ -130,7 +130,7 @@ fi
 # Tearing down the VPN or the firewall that keeps this system off the open internet.
 if [[ "$c" == *"tailscale down"* ]] || [[ "$c" == *"systemctl stop tailscaled"* ]] \
   || [[ "$c" == *"systemctl disable tailscaled"* ]] || [[ "$c" == *"ufw disable"* ]]; then
-  deny "Blocked: this would remove the VPN-only barrier that keeps the dashboard off the public internet. AGENTS.md marks this non-negotiable."
+  deny "Blocked: this would remove the VPN/firewall barrier that keeps SSH, the panel and MySQL off the public internet. AGENTS.md marks this non-negotiable."
 fi
 
 # Committing the real .env file (never .env.example) to git.

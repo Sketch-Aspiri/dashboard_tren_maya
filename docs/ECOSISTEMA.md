@@ -1,10 +1,13 @@
-# Sistema de Gestión Territorial Zona Oriente Tren Maya (Dashboard + Tickets)
+# Sistema de Gestión Territorial Zona Oriente Tren Maya (Portal + Dashboard + Tickets)
 
-El Dashboard (`dashboard.zonaorientetm.tech`) y el sistema de Tickets
-(`tickets.zonaorientetm.tech`) son dos aplicaciones Laravel independientes en
-la misma VPS, con su propia BD, usuarios y permisos. Se presentan como **un
-solo ecosistema**. Este archivo existe, igual, en los dos repositorios. Si
-cambias algo de esta lista en uno, cámbialo también en el otro.
+El Portal (`zonaorientetm.tech`), el Dashboard (`dashboard.zonaorientetm.tech`)
+y Tickets (`tickets.zonaorientetm.tech`) son tres aplicaciones Laravel
+independientes en la misma VPS, cada una con su BD, usuarios y permisos. Se
+presentan como **un solo ecosistema**. Este archivo existe, igual, en los tres
+repositorios. Si lo cambias en uno, cópialo a los otros dos.
+
+Las secciones por fases describen el vínculo Dashboard ⇄ Tickets; la sección
+[Portal](#portal) describe lo que el portal agrega encima.
 
 ## Piezas compartidas (fase 1)
 
@@ -40,14 +43,44 @@ cambias algo de esta lista en uno, cámbialo también en el otro.
   - Marca y enlaces: `--o-marca #86d6c1`, `--o-enlace #6fcab3`.
 - El logotipo va sobre una placa clara en modo oscuro (clase `logo-placa`).
 
-## Fases siguientes
-Ver el plan aprobado:
-- **Fase 2:** inicio de sesión único, con salto firmado de un solo uso por correo.
-- **Fase 3:** pendientes de Tickets en el Dashboard y reporte de fallas con contexto.
-- **Fase 4:** eventos del Dashboard que se vuelven actividades.
-- **Fase 5:** avisos push por la PWA de Tickets.
+## Portal
+El portal da de alta y aprueba las cuentas, muestra «Mis sistemas», puede ser el
+origen del inicio de sesión único y concentra notificaciones, foto de perfil,
+calendario oficial, tutoriales, declaración de accesibilidad y aviso de
+privacidad. Cada pieza se enciende por configuración; sin sus secretos, las
+rutas del puente responden 404.
 
-Todas usan un "puente" interno firmado con HMAC entre los dos servidores.
+### Secretos y llamadas
+- Puente firmado igual que el de Dashboard ⇄ Tickets, con un secreto propio por subsistema: en el portal `PORTAL_PUENTE_SECRETO_DASHBOARD` / `PORTAL_PUENTE_SECRETO_TICKETS`; en cada subsistema, ese mismo valor en `ECOSISTEMA_PUENTE_SECRETO_PORTAL`.
+- Portal → subsistema, bajo `/interno/portal/*` (`VerificarPuentePortal` en el Dashboard, `VerifyPortalBridge` en Tickets).
+- Subsistema → portal, bajo `/interno/subsistemas/*` (`VerifySubsystemBridge`); el campo `sistema` de la firma separa los sentidos.
+
+### Inicio y cierre de sesión únicos
+Si Dashboard o Tickets definen `ECOSISTEMA_PORTAL_URL`, el portal es el origen (en lugar del otro sistema), con los mismos códigos firmados y `ECOSISTEMA_SSO_SECRET`. Actívalo solo cuando las cuentas existentes ya tengan cuenta en el portal (`php artisan portal:emparejar-simulacion`). El logo de la barra de cada sistema lleva a `{portal}/inicio` (`ECOSISTEMA_PORTAL_INICIO_URL`), con o sin inicio único.
+
+### Cuentas
+- `GET /interno/portal/catalogo`: roles, equipos y estaciones que ofrece el subsistema.
+- `GET|POST /interno/portal/cuentas`: lista y crea. Viaja el hash de la contraseña, nunca la contraseña. Un correo que ya existe responde 409: el portal no empareja cuentas por correo.
+- `PUT /interno/portal/cuentas/{portal_user_id}`: baja, reactivación, rol y ubicación de una cuenta emparejada.
+- Las claves de rol (`config/subsistemas.php` del portal) y de área de estación (`App\Support\Areas` del Dashboard) son las mismas en los tres sistemas: no se renombran.
+
+### Foto de perfil
+El portal es el origen. Reparte por `GET|PUT|DELETE /interno/portal/avatar` a los sistemas de `PORTAL_AVATAR_SUBSISTEMAS` (por omisión `tickets`) y recibe los cambios hechos en un subsistema por `PUT|DELETE /interno/subsistemas/avatar`. Lo recibido por el puente no se reenvía de vuelta.
+
+### Notificaciones
+- Los subsistemas mandan `POST /interno/subsistemas/notificaciones`; el portal las guarda en su centro y las entrega por Web Push a las cuentas activas.
+- El destino se elige por sistema: Dashboard `ECOSISTEMA_AVISOS_DESTINO` (`tickets` por omisión, o `portal`); Tickets `ECOSISTEMA_PUSH_DESTINO` (`local` por omisión, o `portal`).
+- **Una ruta de aviso nueva se agrega en `App\Support\EcosystemUrl` del portal** y en `tests/Feature/EnlacesDeAvisosTest.php`; si no, el aviso se rechaza. Si el destino sigue siendo Tickets, agrégala también en su `EcosystemUrl`.
+- El service worker del portal solo abre los hosts de su lista `ECOSYSTEM_HOSTS` (`public/sw.js`).
+
+### Calendario
+Con `CALENDARIO_CAPAS_DASHBOARD=true`, el portal lee cumpleaños y vacaciones con `GET /interno/portal/calendario/{cumpleanos|vacaciones}` del Dashboard (solo lectura, con caché). **Pendiente al 2026-11-30:** esas rutas del Dashboard están en la rama `feature/calendario-capas`, aún sin integrar en `master`.
+
+### Equipos y subequipos
+El Dashboard crea en Tickets los equipos nuevos con `POST /interno/equipos` (equipo central más subequipo por estación; solo agrega). En Tickets: `ecosystem:sync-station-teams` y `ecosystem:place-station-teams`.
+
+### Archivos compartidos
+Accesibilidad y pantalla de carga son los mismos archivos en los tres repos; se comprueban en el portal con `node tools/comparar_compartidos.mjs <dashboard> <tickets>`.
 
 ## Inicio de sesión único (fase 2)
 - **Clases:** Dashboard `App\Services\Ecosistema\{FirmaEcosistema,InicioUnicoService}` + `EcosistemaSesionController`; Tickets `App\Services\Ecosystem\{EcosystemSignature,SingleSignOnService}` + `Auth\EcosystemSessionController` (decisión 88).
@@ -95,7 +128,7 @@ Todas usan un "puente" interno firmado con HMAC entre los dos servidores.
 ### Lista previa al despliegue
 - `CACHE_STORE=database` o `redis` en ambos (nunca `file` ni `array`: el nonce y el contexto de un solo uso dependen de `Cache::add`/`pull`), `SESSION_SECURE_COOKIE=true`, `SESSION_DOMAIN=null`.
 - Tres secretos de 32+ caracteres, distintos entre sí y fuera de git: `ECOSISTEMA_SSO_SECRET`, `ECOSISTEMA_PUENTE_SECRETO_DASHBOARD` y `ECOSISTEMA_PUENTE_SECRETO_TICKETS`.
-- Dashboard: `trustProxies` con las IPs del túnel o de Cloudflare, no `'*'` (con `'*'` la IP del cliente se puede falsear: el límite de intentos y `ECOSISTEMA_PUENTE_IPS` no protegen). Tickets: `TRUSTED_PROXIES` y `TRUSTED_HOSTS`.
+- `TRUSTED_PROXIES` explícito en ambos, nunca `*` (con `*` la IP del cliente se puede falsear: el límite de intentos y `ECOSISTEMA_PUENTE_IPS` no protegen). Tickets además usa `TRUSTED_HOSTS`.
 - `ECOSISTEMA_PUENTE_IPS` y las URLs internas `ECOSISTEMA_PUENTE_*_URL` (localhost o vhost) para que el puente no salga a internet.
 - `composer audit` en ambos repos.
 
@@ -127,7 +160,7 @@ Todas usan un "puente" interno firmado con HMAC entre los dos servidores.
   - `ECOSISTEMA_ACT_EQUIPO_INSUMOS_OBSERVADA`, `..._INSUMOS_DEVUELTA`, `..._FACTURA_CANCELADA`, `..._ASISTENCIA`: id o nombre EXACTO del equipo (un nombre repetido en varias coordinaciones no se adivina).
   - `ECOSISTEMA_ACT_ESTACIONES`: JSON `{"codigo de estación del Dashboard": equipo}` para que los eventos «de estación» vayan al equipo de cada una; si una estación no está, usan el equipo general del evento.
   - `php artisan ecosystem:teams` (Tickets) lista los equipos con su id, coordinación y coordinador, y qué eventos siguen sin configurar.
-  - En el Dashboard, `ECOSISTEMA_ACT_EVENTOS` elige qué eventos se mandan (por omisión los cuatro).
+  - En el Dashboard, `ECOSISTEMA_ACT_EVENTOS` elige qué eventos se mandan (por omisión: los cuatro anteriores y `ptar_hallazgo`, que Tickets todavía no declara en `config/ecosistema.php`, así que allá no crea nada; ver `docs/ptar.md` del Dashboard).
 - **Quién la recibe:** la actividad se asigna como responsable al **coordinador del equipo** (si el equipo no tiene un coordinador activo: 422 `sin_responsable`, no se crea), que decide quién la atiende; le llega el aviso de asignación (campana y Web Push). Plazo y prioridad por evento en la misma configuración.
 - **Creador:** el usuario de sistema «Dashboard (automático)» (`dashboard-automatico@sistema.invalid`), que Tickets crea la primera vez: inactivo, sin rol y con una contraseña aleatoria que nadie conoce, así que no puede iniciar sesión.
 - **Datos no confiables:** Tickets limita títulos (120) y descripciones (1000), rechaza caracteres de control, valida la URL de origen (`EcosystemUrl`) y lo muestra siempre escapado. El Dashboard solo guarda el folio y la ruta `/activities/{id}` de Tickets si tienen el formato esperado; nunca otro dominio.

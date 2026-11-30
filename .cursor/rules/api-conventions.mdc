@@ -13,13 +13,14 @@ Project-specific conventions for JSON/AJAX endpoints in the Tren Maya
 ## Scope & Philosophy
 
 This is a **server-rendered Blade app**, not a SPA or a public API product.
-"API" here means the internal JSON endpoints that back Alpine.js
-interactions — charts (fetch data for Chart.js/ApexCharts), the advanced
-search/filter UI, and any AJAX pagination/filtering on tables. There is no
-public-facing API in v1, and the system is VPN-only — do not design
-endpoints as if they'll be hit by untrusted third-party clients.
+"API" here means the internal JSON endpoints that back Alpine.js interactions
+(charts, searches, table refresh, the spreadsheet grid, notifications). The app
+is published on a public HTTPS domain: treat every endpoint as reachable by an
+attacker. The server-to-server bridge (`routes/interno.php`,
+`routes/interno_portal.php`) is a separate contract documented in
+`docs/ECOSISTEMA.md`; the envelope and session rules below do not apply to it.
 
-- Auth is **session-based** (Breeze/Fortify + 2FA), not token-based. Do not
+- Auth is **session-based** (Breeze views + 2FA), not token-based. Do not
   reach for Sanctum API tokens or bearer auth for internal endpoints — that
   belongs to a future phase (see "Future Public API" below), not today's
   Alpine fetch calls.
@@ -150,20 +151,19 @@ return response()->json([
 
 ## Exports (PDF/Excel)
 
-- Report/export endpoints (blocked on final report format per `AGENTS.md`
-  — build against dummy data until confirmed) return a file download
-  (`response()->download(...)` / streamed response), not the JSON
-  envelope above — but still go through the same authorization and audit
-  logging as any other data-exposing endpoint.
-- Never build an export endpoint that accepts an arbitrary file path or
-  template name from client input — export type/format is an enum
-  validated server-side, not a free-form string.
+- Report/export endpoints return a file download (`response()->download(...)`
+  or a streamed response), not the JSON envelope, with the same authorization,
+  rate limit (`throttle:insumos-export` or similar) and audit logging.
+- Add every new download URL to the `data-descargas` pattern in
+  `components/pantalla-carga.blade.php`, or the loading screen stays on.
+- Never accept an arbitrary file path or template name from client input —
+  export type/format is an enum validated server-side.
 
 ## Future Public API
 
-If/when this system grows beyond one user and needs a genuine external API
-(mobile client, integration partner), that's a deliberate new phase, not an
-extension of today's internal endpoints:
+If a genuine external API is ever needed (mobile client, integration
+partner), that's a deliberate new phase, not an extension of today's internal
+endpoints:
 
 - It gets its own `routes/api.php`, `/api/v1/...` prefix, and real
   versioning from day one.

@@ -1,141 +1,157 @@
 # Dashboard Jefe de Zona — Tren Maya
 
-Instrucciones canónicas para agentes (Cursor lee `AGENTS.md`; `CLAUDE.md`
-es un enlace simbólico a este archivo para compatibilidad con Claude Code).
+Instrucciones canónicas para agentes. Cursor lee `AGENTS.md`; Claude Code lee
+`CLAUDE.md`, que importa este archivo (`@AGENTS.md`). Edita solo este.
 
 ## Descripción del proyecto
 
-Sistema web (dashboard) de consulta para el Jefe de Zona del Tren Maya. Incluye
-panel de indicadores (KPIs), gráficas interactivas, buscador y un módulo CRUD
-para la administración de la información. Es la primera versión del sistema:
-diseñado para un solo usuario (el Jefe de Zona), pero preparado desde el
-diseño para escalar a más usuarios en el futuro.
+Sistema web de operación y consulta de la Zona Oriente del Tren Maya, **en
+producción** (`dashboard.zonaorientetm.tech`). Lo usan el Jefe de Zona, la
+oficina zonal (Edificio), las estaciones y el personal (solo sus vacaciones).
+Es parte del **Sistema de Gestión Territorial Zona Oriente** junto con Tickets
+(repo `tickets_tren_maya`) y el Portal (repo `Portal-DGTZO`).
 
-**Estatus actual:** preparado para producción sobre MySQL. Como el modelo de
-datos de cada concepto no se entregó, el propio usuario define y llena la
-información desde la pantalla (secciones dinámicas, ver abajo), capturando a
-mano o arrastrando documentos.
+> **El repositorio es público.** Nunca versiones nombres de personas, correos,
+> teléfonos, RFC, números de empleado, IPs, llaves ni archivos reales de la Zona
+> (tampoco como datos de prueba o en la documentación).
 
 ## Stack tecnológico
 
 | Componente | Tecnología |
 |---|---|
-| Backend | Laravel 11 (PHP 8.3) |
-| Frontend | Blade + Tailwind CSS + Alpine.js |
-| Gráficas | Chart.js / ApexCharts |
-| Base de datos | MySQL 8 |
-| Autenticación | Laravel Breeze/Fortify + `pragmarx/google2fa-laravel` (2FA) |
-| Roles y permisos | `spatie/laravel-permission` |
+| Backend | Laravel 11, PHP 8.3+ |
+| Frontend | Blade + Tailwind CSS 3 + Alpine.js, compilado con Vite |
+| Gráficas | Chart.js |
+| Base de datos | MySQL 8 (también en pruebas) |
+| Autenticación | Sesión (vistas de Breeze) + `pragmarx/google2fa-laravel` (2FA) |
+| Roles y permisos | `spatie/laravel-permission` + Policies |
 | Auditoría | `spatie/laravel-activitylog` |
-| Control de versiones | Git (repositorio privado) |
-| Servidor web | Nginx (vía CloudPanel) |
-| Sistema operativo (prod) | Ubuntu 24.04 LTS |
-| Panel de administración del servidor | CloudPanel (gratuito) |
-| Hosting | VPS Hostinger, plan KVM 2 (2 vCPU / 8 GB RAM / NVMe), datacenter en Estados Unidos |
-| Acceso | Dominio público por HTTPS (login + 2FA + rate limiting). Tailscale queda solo para administración (SSH y CloudPanel) |
-| Certificado SSL | Let's Encrypt (renovación automática) |
+| Documentos | `phpoffice/phpspreadsheet`, `phpoffice/phpword`, LibreOffice y Ghostscript |
+| IA (opcional) | `anthropic-ai/sdk` (apagada sin `ANTHROPIC_API_KEY`) |
+| Servidor | VPS Ubuntu 24.04 + CloudPanel + Nginx; dominio público HTTPS; SSH y panel solo por Tailscale |
 
-## Arquitectura
+## Módulos
 
-Arquitectura de tres capas, alojada en un VPS propio:
+| Módulo | Ruta | Notas |
+|---|---|---|
+| Inicio e indicadores | `/dashboard` | Zona: tablero y bandeja de revisión (`Services/Pendientes`). Estación: inicio propio con pendientes |
+| Personal | `/agenda/personal` | Importa el Excel arrastrándolo (vista previa y aplicar) |
+| Asistencia | `/asistencia/captura`, `/asistencia/zona` | Turno por persona, comisionados, oficios .docx/.pdf, oficios de comisión anexos y escritura opcional en Google Sheets (apagada sin `ASISTENCIA_SHEETS_ACTIVO=true`) |
+| Rol de horarios | `/horarios` | Importar o crear; la estación pide cambios, la Zona autoriza; consolidado semanal |
+| Vacaciones | `/vacaciones` | Rol anual, solicitudes de cambio, selección del año siguiente por cada persona (`/vacaciones/mi`) y quién sale y quién entra cada semana (`/vacaciones/semana`) |
+| Cumpleaños | `/cumpleanos` | Solo día y mes; aviso diario |
+| Solicitud de insumos | `/insumos` | Fondo rotatorio: revisión de Zona, Coordinación, catálogo, inventario, proveedores, cotizaciones, facturas CFDI verificadas en el SAT y PDF de comprobación |
+| Solicitud de papelería | `/papeleria` | Formato oficial en Excel |
+| Registro de agua | `/agua` | Programa por estación y mes, compras con comprobante |
+| PTAR | `/ptar` | Ver `docs/ptar.md` |
+| Flujo de pasajeros | `/afluencia` | Captura diaria, tablero y Excel |
+| Secciones dinámicas | `/secciones` | Tablas, hoja de cálculo, documentos, enlaces y nube (ver abajo) |
+| Notificaciones | `/notificaciones` | Campana local |
+| Usuarios y equipos | `/usuarios`, `/equipos` | Solo Administrador |
+| Conexiones de nube | `/nube` | Solo Administrador |
 
-- **Presentación:** interfaz web responsiva (Blade + Tailwind + Alpine.js),
-  usada desde computadora o celular.
-- **Aplicación:** lógica de negocio en Laravel (auth, CRUD, gráficas,
-  buscador, reportes).
-- **Datos:** MySQL en el mismo servidor, sin exposición directa a internet
-  (`bind-address 127.0.0.1`).
-- **Acceso:** la aplicación se publica por dominio con HTTPS (decisión de
-  nov 2026, para poder usar OAuth con las nubes). Solo 80/443 están abiertos a
-  internet; SSH y el panel CloudPanel (8443) solo son alcanzables por
-  Tailscale.
-
-## Módulos del sistema
-
-1. **Autenticación y seguridad** — login, verificación en dos pasos (2FA),
-   control de sesiones, roles y permisos.
-2. **Dashboard principal** — panel de indicadores clave (KPIs) del Jefe de
-   Zona.
-3. **Gráficas e indicadores** — visualización interactiva, filtrable por
-   fecha/categoría.
-4. **Buscador avanzado** — búsqueda y filtrado sobre la información.
-5. **CRUD de información** — alta, consulta, edición y eliminación de
-   registros (pendiente de definir el modelo de datos final).
-6. **Reportes y exportación** — PDF/Excel.
-7. **Auditoría y bitácora** — quién accede, qué consulta, qué modifica.
-8. **Administración de usuarios** — panel `/usuarios` (solo Administrador), cuentas individuales con roles Jefe de Zona, Administrador, Edificio y Estación.
+Los módulos fijos se declaran en `config/navegacion.php`; su menú solo se
+muestra a quien su Policy deja entrar.
 
 ## Requisitos de seguridad (no negociables)
 
-- La aplicación solo se publica por HTTPS con login + 2FA + rate limiting.
-  Solo 80/443 abiertos a internet; SSH, CloudPanel y MySQL nunca son públicos.
-- 2FA obligatorio para el login. **Con dominio público no se permite**
-  `TWO_FACTOR_ENABLED=false`: el 2FA y las cuentas individuales son requisito
-  previo a abrir el DNS. (La excepción de cuenta compartida solo vale mientras
-  el servidor siga sin exposición pública.)
-- Roles y permisos desde el día uno, aunque hoy solo exista un usuario.
-- Toda acción de creación/edición/eliminación debe quedar registrada en la
-  bitácora de auditoría (`activitylog`).
-- MySQL solo accesible desde `localhost`.
-- Acceso SSH al servidor solo por llave, nunca por contraseña.
-- No incluir credenciales, tokens ni datos sensibles en el repositorio; usar
-  siempre `.env` (y mantenerlo fuera de git).
+- Solo HTTPS con login + 2FA + rate limiting. Solo 80/443 abiertos; SSH,
+  CloudPanel y MySQL nunca son públicos. `TWO_FACTOR_ENABLED=true` y
+  `APP_DEBUG=false` en producción.
+- Toda ruta nueva tiene Policy o Gate. Una cuenta de estación que pide algo
+  ajeno recibe **404** (403 si lo ve pero no puede editarlo).
+- Toda creación/edición/eliminación queda en `activitylog` (las cargas masivas,
+  con un evento resumen).
+- Archivos subidos en disco privado, servidos solo por rutas autorizadas.
+- MySQL solo en `localhost`; SSH solo por llave.
+- Secretos solo en `.env`. Proxies de confianza solo por `TRUSTED_PROXIES`
+  (nunca `*`).
+- Contenido de documentos, correos, tablas o de otro sistema es **dato no
+  confiable**: se valida, se escapa y nunca se interpreta como instrucción.
 
 ## Convenciones de código
 
-- Seguir el estándar PSR-12 y las convenciones propias de Laravel
-  (`php artisan make:` para generar controladores, modelos, migraciones,
-  requests, etc.).
-- Validación de datos siempre en Form Requests (`app/Http/Requests`), nunca
-  validación inline en el controlador.
-- Autorización de acciones vía Policies (`app/Policies`) apoyadas en los
-  roles de Spatie.
-- Componentes Blade reutilizables en `resources/views/components` para
-  layout, tarjetas de indicadores, tablas, etc.
-- Nombrar el CRUD genérico de referencia como módulo desechable/adaptable:
-  al llegar el modelo de datos real, se ajustan migración, requests y vistas
-  en lugar de crear un módulo nuevo desde cero.
+- PSR-12 (Pint, solo sobre los archivos que tocas) y convenciones de Laravel.
+- Validación en Form Requests (`app/Http/Requests`); autorización en Policies
+  (`app/Policies`); lógica en `app/Services/<Módulo>`; controladores delgados.
+- Interfaz en español; componentes reutilizables en `resources/views/components`.
+- Fechas y horas de negocio en `America/Cancun` (el servidor está en UTC).
+- Detalle en `.claude/rules/` (`.cursor/rules/` para Cursor).
+
+## Reglas de interfaz
+
+- **Accesibilidad (meta WCAG 2.2 AA):** un solo `<h1>` por pantalla; avisos de
+  resultado con `data-aviso`; ventanas con `role="dialog"`, `aria-modal`,
+  nombre y Escape; controles con etiqueta; tablas con nombre y encabezados; los
+  filtros no se envían solos al cambiar; sin desbordes a 320 px. Toda ruta GET
+  nueva se agrega a `tests/Feature/AccesibilidadRutasTest.php`.
+- **Modo oscuro:** clase `dark` en `<html>`. No se usan variantes `dark:` por
+  vista: el bloque "Modo oscuro" al final de `resources/css/app.css`
+  reinterpreta las utilidades; un color nuevo necesita su regla ahí. Lo que
+  imita papel usa la clase `papel`.
+- **Pantalla de carga:** una ruta de descarga nueva debe caber en el patrón
+  `data-descargas` de `components/pantalla-carga.blade.php`; excepciones
+  puntuales con `data-sin-carga`.
+- **Archivos compartidos con Portal y Tickets** (deben quedar idénticos):
+  `public/js/accesibilidad-inicial.js`,
+  `resources/js/{accesibilidad,accesibilidad-base,pantalla-carga}.js`,
+  `resources/css/accesibilidad.css` y
+  `resources/views/components/{accesibilidad-base,saltar-contenido,panel-accesibilidad}.blade.php`.
+  Compruébalo desde el repo del portal con
+  `node tools/comparar_compartidos.mjs <dashboard> <tickets>`.
+- Las preguntas frecuentes de **Temayin** (`app/Support/Temayin.php`) solo
+  ofrecen enlaces que la persona puede abrir.
+
+## Tutoriales del portal
+
+Todo cambio visible en este sistema actualiza en el mismo trabajo su guía y sus
+capturas en la sección `/tutoriales` del portal (repo del portal,
+`docs/tutoriales.md`); un módulo nuevo lleva guía nueva.
 
 ## Comandos útiles
 
 ```bash
-# Instalar dependencias
-composer install
-npm install
-
-# Levantar entorno local
-php artisan serve
-npm run dev
-
-# Migraciones y seeders (roles, catálogo de estaciones y menú inicial de secciones;
-# no crea usuarios). MySQL en todos los entornos; las pruebas usan la base
-# dashboard_jefe_zona_test (phpunit.xml).
-php artisan migrate --seed
-
-# Provisionar la cuenta del Jefe de Zona + Administrador (interactivo, sin
-# contraseña por defecto)
-php artisan app:create-zone-chief
-
-# Orden de las filas en los oficios de asistencia (lee
-# storage/app/private/imports/documentos-autogenerados/orden_oficio.json)
-php artisan asistencia:importar-orden-oficio
-
-# Personal también se importa arrastrando el Excel en RR.HH. > Personal; por consola:
-php artisan app:import-agenda-zona-oriente
-
-# Carga retroactiva: crea, dentro de la sección, una tabla por cada hoja con datos de los Excel (xlsx/xls) ya
-# guardados en los documentos de las secciones. Idempotente (no repite hojas ya
-# cargadas), transaccional por archivo, deshacible desde la pestaña Cargas.
-# --dry-run solo lista lo que haría; --seccion=<slug> limita a una sección
-php artisan secciones:importar-libros-existentes [--dry-run] [--seccion=slug]
-
-# Generar recursos
-php artisan make:model NombreModelo -mcr
-php artisan make:request NombreRequest
-
-# Pruebas
-php artisan test
+composer install && npm install
+php artisan serve                      # y `npm run dev`
+php artisan migrate --seed             # roles, estaciones y menú inicial; no crea usuarios
+php artisan app:create-zone-chief      # primera cuenta (interactivo)
+npm run build
+php artisan test                       # MySQL: base dashboard_jefe_zona_test
+node --test tests/js/*.test.js         # pruebas de JavaScript
 ```
+
+| Área | Comandos `php artisan` |
+|---|---|
+| Cuentas | `app:create-estacion-account`, `app:reset-two-factor <correo>`, `vacaciones:crear-cuentas-personal` |
+| Personal y asistencia | `app:import-agenda-zona-oriente`, `app:import-cuadrillas-mantenimiento`, `app:link-empleados-estaciones`, `asistencia:importar-orden-oficio`, `asistencia:sincronizar-sheets` |
+| Cargas iniciales | `agua:cargar-programa`, `ptar:sincronizar-plantas`, `ptar:cargar-historico`, `ptar:cargar-hallazgos`, `afluencia:importar`, `papeleria:cargar-catalogo`, `insumos:cargar-datos` |
+| Secciones y nube | `secciones:importar-libros-existentes`, `secciones:permisos-por-nombre`, `secciones:sincronizar-nube`, `nube:diagnostico` |
+| Programados | ver `routes/console.php` (nube, SAT, asistencia, PTAR, horarios, vacaciones, cumpleaños, limpieza de trabajos fallidos) |
+
+Muchas cargas admiten `--simular` o `--dry-run`; revisa las opciones con
+`php artisan help <comando>` antes de ejecutarlas.
+
+## Pruebas
+
+- PHPUnit contra **MySQL** (SQLite no sirve: hay índices fulltext). Sin permiso
+  sobre la base de pruebas, usa un `mysqld` desechable y pasa `DB_HOST`,
+  `DB_PORT`, `DB_USERNAME` y `DB_PASSWORD`.
+- Las pruebas de vistas necesitan `public/build` (`npm run build`).
+- En un `git worktree`, `vendor` debe ser una copia real, no un enlace (PHP
+  cargaría el código del otro árbol).
+- Si fallan pruebas que no tocaste, compáralas contra `origin/master` antes de
+  atribuirlas al cambio.
+
+## Despliegue
+
+- Rama de producción: `master`. En el VPS, como usuario del sitio:
+  `bash deploy/vps/deploy.sh` (respaldo, mantenimiento, `merge --ff-only`,
+  composer, migraciones, cachés, cola). Nunca como `root`.
+- El VPS no tiene Node: `public/build` se compila en la PC y se sube.
+- Requiere el cron único de `schedule:run` y el worker de cola `nube,default`.
+- **No edites código en el servidor:** todo cambio entra por `master`.
+- Guías: `deploy/vps/LEEME.md`, `docs/despliegue-produccion.md`,
+  `deploy/estacion-windows/LEEME.md`.
 
 ## Oficios de asistencia autogenerados (.docx + .pdf)
 
@@ -203,87 +219,86 @@ concepto, cada concepto del menú es una **sección dinámica**
 - *Administrar menú*: las ramas con subsecciones arrancan compactadas (flecha ▸ por sección, *Expandir/Compactar todo*, buscador por nombre; el estado se recuerda en la sesión del navegador y al guardar se abre la rama editada).
 - Documentos vinculados a la nube: en la pestaña Documentos, *Vincular a la nube* pega el enlace "Compartir" (cualquiera con el enlace, solo lectura) de Google Drive/Docs, OneDrive/SharePoint o Dropbox; sirve para archivos de cuentas distintas sin OAuth por proveedor. El vínculo vive en un *origen* (`seccion_origenes`, enlace en `enlace_original`, oculto; las columnas `origen_*` de `seccion_archivos` quedaron sin uso y se borrarán en una migración posterior). `secciones:sincronizar-nube` (scheduler, cada `SECCIONES_SYNC_MINUTOS`; requiere el cron único de `schedule:run` **y el worker de cola**) encola un `SincronizarOrigenJob` por origen activo (cola `nube`); el job descarga de nuevo, compara sha256 y, si cambió, reemplaza el archivo y recarga las tablas que ya salían de él (actualizar por columna llave; sin llave solo se reemplaza el documento y queda un aviso). Solo se descargan hosts de `secciones.nube.hosts_permitidos` (también tras redirecciones), con tope de tamaño y la misma validación que una subida; si falla se conserva la versión anterior. Eventos de bitácora: `documento_vinculado_nube`, `documento_sincronizado`, `sincronizacion_fallida`, `documento_desvinculado_nube`. El enlace público expone el archivo a quien lo tenga: lo debe aceptar el área de TIC.
 - **Vincular desde la nube (carpetas y archivos)**: en la pestaña Documentos, roles de zona (`SeccionPolicy::gestionarDatos`; una cuenta Estación no ve ni gestiona orígenes) abren *Vincular desde la nube*: eligen una cuenta OAuth conectada (Conexiones de nube, solo Administrador) o "Enlace público (solo archivos)", pegan el enlace e *Inspeccionan* (`POST secciones/{seccion}/origenes/inspeccionar`: el enlace debe ser https de un sitio del proveedor, nunca IP; muestra tipo, nombre, documentos, Excel y omitidos con motivo) y confirman (`origenes.store`, que vuelve a inspeccionar en el servidor y encola el job). Rutas `origenes.sincronizar` (202), `origenes.update` (pausar/reanudar, `alimenta_tablas`, `incluir_subcarpetas`, `confirmar_baja_masiva`) y `origenes.destroy` (`conservar`: true deja los documentos como normales, false los archiva). Lógica en `OrigenService`; controlador delgado `SeccionOrigenController`.
-- **Motor de sincronización**: `secciones:sincronizar-nube` (cada `SECCIONES_SYNC_MINUTOS`, 15 por defecto; opciones `--origen=ID` y `--ahora` para correr sin cola) encola un `SincronizarOrigenJob` por origen activo (cola `nube`, único por origen, 3 intentos con espera 60 s/5 min solo ante 429/5xx, timeout 900 s < `retry_after` 960). **Requiere en el servidor el cron único de `schedule:run` Y el worker de cola `nube,default`** (deploy/vps/cron.txt y supervisor-dashboard.conf). `SincronizadorOrigen` lista (proveedores de `ProveedorNubeFactory`) → `CalculadorDiferencias` (servicio puro, por `remoto_id`/`remoto_version`) → `AplicadorDiferencias`: alta (descarga, valida con `reglasDeContenido`, `ArchivoService::guardarDesdeRuta`), cambio de contenido (reemplaza sin duplicar; si sigue activo `alimenta_tablas` los Excel pasan por `AplicadorContenidoNube`), renombre/mueve (sin descargar), baja (se **archiva** con soft delete, restaurable) y restauración si el archivo reaparece. Los documentos sincronizados (*espejo*: `seccion_origen_id` + `remoto_id`) quedan con `estacion_id` null (solo la zona los ve), conservan su carpeta en `remoto_ruta` y no se pueden borrar ni re-vincular a mano (`SeccionPolicy::administrarArchivo`): solo se desvincula el origen. Antes de cada descarga se exige disco libre >= `secciones.nube.reserva_disco_gb` (10 GB; `SECCIONES_NUBE_RESERVA_DISCO_GB`). El `resumen` del origen guarda totales, omitidos por motivo, `ultimo_error` y `cambio_masivo_retenido`. Estados: `activo`, `pausado`, `requiere_reconexion` (cuenta caída: sin reintentos hasta que el Administrador reconecte; el comando reactiva el origen solo) y `origen_eliminado` (404 de la nube; los documentos se conservan). Si el listado llega vacío habiendo documentos no se archiva nada (*cambio masivo retenido*) hasta confirmarlo. Navegador de carpetas: `?carpeta=` (validada en `ListarSeccionRequest`) con migas desde `remoto_ruta`, subcarpetas con conteo y documentos de la carpeta; la búsqueda de texto cubre todas. Bitácora: `origen_vinculado`, `origen_actualizado`, `origen_desvinculado`, `documento_agregado_nube`, `documento_archivado_nube`, `documento_restaurado_nube`, `documento_sincronizado`, `sincronizacion_fallida` (sin tokens ni enlaces). Los orígenes anteriores de un solo archivo por enlace (sin `remoto_item_id`) siguen con `NubeSyncService`. Pendiente (tanda 3): tablas espejo/mapeos/solo lectura, cambio masivo de tablas y página de estado.
+- **Motor de sincronización**: `secciones:sincronizar-nube` (cada `SECCIONES_SYNC_MINUTOS`, 15 por defecto; opciones `--origen=ID` y `--ahora` para correr sin cola) encola un `SincronizarOrigenJob` por origen activo (cola `nube`, único por origen, 3 intentos con espera 60 s/5 min solo ante 429/5xx, timeout 900 s < `retry_after` 960). **Requiere en el servidor el cron único de `schedule:run` Y el worker de cola `nube,default`** (deploy/vps/cron.txt y supervisor-dashboard.conf). `SincronizadorOrigen` lista (proveedores de `ProveedorNubeFactory`) → `CalculadorDiferencias` (servicio puro, por `remoto_id`/`remoto_version`) → `AplicadorDiferencias`: alta (descarga, valida con `reglasDeContenido`, `ArchivoService::guardarDesdeRuta`), cambio de contenido (reemplaza sin duplicar; si sigue activo `alimenta_tablas` los Excel pasan por `AplicadorContenidoNube`), renombre/mueve (sin descargar), baja (se **archiva** con soft delete, restaurable) y restauración si el archivo reaparece. Los documentos sincronizados (*espejo*: `seccion_origen_id` + `remoto_id`) quedan con `estacion_id` null (solo la zona los ve), conservan su carpeta en `remoto_ruta` y no se pueden borrar ni re-vincular a mano (`SeccionPolicy::administrarArchivo`): solo se desvincula el origen. Antes de cada descarga se exige disco libre >= `secciones.nube.reserva_disco_gb` (10 GB; `SECCIONES_NUBE_RESERVA_DISCO_GB`). El `resumen` del origen guarda totales, omitidos por motivo, `ultimo_error` y `cambio_masivo_retenido`. Estados: `activo`, `pausado`, `requiere_reconexion` (cuenta caída: sin reintentos hasta que el Administrador reconecte; el comando reactiva el origen solo) y `origen_eliminado` (404 de la nube; los documentos se conservan). Si el listado llega vacío habiendo documentos no se archiva nada (*cambio masivo retenido*) hasta confirmarlo. Navegador de carpetas: `?carpeta=` (validada en `ListarSeccionRequest`) con migas desde `remoto_ruta`, subcarpetas con conteo y documentos de la carpeta; la búsqueda de texto cubre todas. Bitácora: `origen_vinculado`, `origen_actualizado`, `origen_desvinculado`, `documento_agregado_nube`, `documento_archivado_nube`, `documento_restaurado_nube`, `documento_sincronizado`, `sincronizacion_fallida` (sin tokens ni enlaces). Los orígenes anteriores de un solo archivo por enlace (sin `remoto_item_id`) siguen con `NubeSyncService`.
 - Las importaciones masivas registran un evento resumen en la bitácora
   (`importacion_aplicada` / `importacion_deshecha`), no una entrada por fila.
 
-Los módulos fijos anteriores (Rol de vacaciones, Escaleras eléctricas,
-Elevadores, Estatus de vías y andenes, Flujo de pasajeros, Gasto energético)
-se retiraron y hoy son secciones dinámicas con el mismo nombre.
+Los antiguos módulos fijos de escaleras eléctricas, elevadores, vías y andenes
+y gasto energético hoy son secciones dinámicas. Vacaciones y flujo de pasajeros
+volvieron a ser módulos con modelo propio.
+
+- La tabla ofrece además una **hoja de cálculo** tipo Excel
+  (`SeccionHojaController`, `resources/js/hoja`), usable con teclado y lector de
+  pantalla, con vista de tabla alternativa.
+- Tablas espejo y mapeo de columnas de la nube: `SeccionMapeoController`,
+  `/nube/estado` y `php artisan nube:diagnostico`.
 
 ## Asistente de preguntas (Claude API)
 
-El dashboard incluye un asistente que responde preguntas sobre la
-información (`app/Services/Asistente`). Claude nunca recibe la base completa:
-solo puede pedir consultas de solo lectura acotadas (herramientas) que el
-servidor ejecuta, y recibe únicamente el resultado. Requiere
+El dashboard incluye un asistente que responde preguntas sobre la información
+(`app/Services/Asistente`). Claude nunca recibe la base completa: solo pide
+consultas de solo lectura acotadas que el servidor ejecuta. Requiere
 `ANTHROPIC_API_KEY`; límites en `ASISTENTE_LIMITE_POR_MINUTO` /
-`ASISTENTE_LIMITE_DIARIO`. Cada pregunta queda en la bitácora.
+`ASISTENTE_LIMITE_DIARIO`. Solo lo usa la jefatura y cada pregunta queda en la
+bitácora.
 
-## Cuentas, roles y 2FA
+## Cuentas, roles y áreas
 
-Cuentas **individuales** (una por persona), creadas por el Administrador desde
-*Usuarios* (`/usuarios`). Roles (`App\Support\Roles`):
+Cuentas individuales, creadas por el Administrador en `/usuarios` o aprobadas en
+el portal. Roles en `App\Support\Roles`:
 
 | Rol | Alcance |
 |---|---|
-| **Administrador** + **Jefe de Zona** (cuenta del Jefe, puede tener ambos) | Ve y edita todo; solo ellos **aprueban secciones para estaciones** y usan el asistente de Claude. Solo el Administrador gestiona usuarios. |
-| **Edificio** (empleados de la oficina zonal) | Ve y edita **todos los datos y la estructura** (secciones, columnas, tablas, Personal, asistencia de cualquier estación y fecha). No gestiona usuarios, no aprueba secciones, no usa el asistente. |
-| **Estación** (con `users.estacion_id`; varias cuentas por estación) | Solo las secciones aprobadas para su estación (y sus subsecciones) y, dentro de ellas, solo las filas y documentos **etiquetados con su estación**. Ve, agrega y edita sus filas, sube documentos; no borra, no importa, no toca la estructura. Captura la asistencia de su estación (solo hoy). |
+| **Jefe de Zona** / **Administrador** (pueden combinarse) | Todo. Solo ellos dan permisos de secciones a las estaciones y usan el asistente. Solo el Administrador gestiona usuarios, equipos y nubes |
+| **Edificio** | Todos los datos y la estructura. Captura lo de Edificio Zonal Este y revisa insumos, papelería y vacaciones (también lo propio; nadie resuelve su propia selección de vacaciones). No gestiona usuarios ni usa el asistente |
+| **Estación** (`users.estacion_id`) | Lo de su estación: captura de los módulos y las secciones u hojas que le permitan |
+| **Personal** | Solo su selección de vacaciones, perfil, avisos y salir (`RestringirPersonal`: una ruta que deba abrirse a este rol se agrega a ese middleware) |
 
-Edificio y Estación **no se combinan** con otros roles; Jefe de Zona +
-Administrador sí. Editar una cuenta desde el panel conserva todos sus roles y
-no se puede quitar el rol Administrador a la última cuenta que lo tiene.
+- Edificio, Estación y Personal **no se combinan** con otros roles. No se puede
+  quitar el rol Administrador a la última cuenta que lo tiene.
+- **Áreas (equipos) de una cuenta Estación** (`App\Support\Areas`, tabla
+  `equipos`): área principal, adicionales o *Jefe de estación* (todas). Solo se
+  exigen con `AREAS_ESTRICTAS=true` (`Gate::before`). Un modelo nuevo de un
+  módulo de área se registra en `Areas::MODELOS`. Las claves de área son las
+  mismas en Portal y Tickets: no se renombran.
+- **Permisos de secciones para estaciones:** por sección completa (se hereda) o
+  por hoja, nivel *Ver* o *Editar*; se suman. No hay permisos por fila: quien ve
+  una hoja ve todas sus filas. Toda consulta nueva sobre secciones pasa por
+  `VisibilidadSecciones` / `SeccionPolicy`.
+- Los "Reemplazar" de una carga o sincronización borran también lo capturado por
+  estaciones: avisar antes.
+- Una cuenta dada de baja desde el portal (`desactivado_at`) pierde la sesión.
+- **2FA:** obligatorio para todos los roles. Si alguien pierde su teléfono:
+  `php artisan app:reset-two-factor <correo>`.
 
-**Separación de datos entre estaciones:**
-- `seccion_filas.estacion_id` y `seccion_archivos.estacion_id` (nullable: lo sin
-  etiqueta solo lo ve la zona). Las cuentas Estación etiquetan solas lo que
-  capturan. La zona etiqueta en bloque desde la tabla (*Asignar estación por
-  columna*: vista previa y luego aplicar; se recuerda la columna en
-  `seccion_tablas.columna_estacion_clave` para que las cargas y sincronizaciones
-  siguientes etiqueten solas) o a mano en cada fila/documento. La coincidencia
-  con el catálogo es exacta tras normalizar (`App\Support\ResolutorEstacion`).
-- Aprobación: *Estaciones que la ven* en la sección (`seccion_estacion` o
-  `secciones.compartida_todas`); se hereda a las subsecciones
-  (`VisibilidadSecciones`). Una sección no aprobada responde **404** a la
-  estación, igual que cualquier fila/documento ajeno.
-- Todo acceso a filas/documentos pasa por `visiblePara($usuario)` /
-  `SeccionPolicy`; al añadir una consulta nueva sobre secciones hay que aplicarlo.
-- Los "Reemplazar" de una carga o sincronización de nube borran también las
-  filas capturadas por estaciones: avisar antes.
+## Ecosistema (Portal y Tickets)
 
-**2FA:** obligatorio para todos los roles con dominio público
-(`TWO_FACTOR_ENABLED=true`, `deploy/vps/LEEME.md` paso V2). Si alguien pierde su
-teléfono: `php artisan app:reset-two-factor <correo>` (por SSH, queda en la
-bitácora) y vuelve a registrarlo en su siguiente acceso.
+Contrato completo en `docs/ECOSISTEMA.md` (idéntico en los tres repos).
 
-## Roles del proyecto
+- Inicio y cierre de sesión únicos por códigos firmados; puente servidor a
+  servidor en `/interno/*` (Tickets) y `/interno/portal/*` (portal).
+- **Todo aviso nuevo sale por `AvisosEcosistema::enviar()`** con su `modulo`
+  (campana local + push según `ECOSISTEMA_AVISOS_DESTINO`). Si lleva a una ruta
+  nueva, agrégala en `App\Support\EcosystemUrl` del portal y de Tickets o el
+  aviso se rechaza.
+- Los eventos que se vuelven actividades en Tickets salen por
+  `ActividadesEcosistema`, sin montos ni datos personales.
+- Las herramientas para IA (`/interno/ia/*`) están apagadas salvo
+  `ECOSISTEMA_IA=true`.
+- Cambiar la firma o el formato del puente obliga a cambiarlo en el otro repo.
 
-- **Equipo de desarrollo:** análisis, desarrollo, despliegue, mantenimiento
-  técnico y seguridad.
-- **Jefe de Zona:** usuario final; valida requerimientos de información y
-  entregables.
-- **Área de TIC:** acompañamiento y validación de buenas prácticas de
-  seguridad institucional.
+## Agentes y flujos del proyecto
 
-## Referencia
-
-Este archivo resume las decisiones documentadas en el informe técnico del
-proyecto ("Informe_Tecnico_Dashboard_Jefe_Zona_TrenMaya"). Ante cualquier
-duda de alcance, tiempos o infraestructura, ese documento es la fuente
-completa.
-
-## Agentes del proyecto (Cursor)
-
-Los subagentes viven en `.cursor/agents/` (formato Cursor). Las reglas
-detalladas en `.cursor/rules/` (`.mdc`). Los flujos invocables en
-`.cursor/skills/` (`/review`, `/fix-issue`).
+Subagentes en `.claude/agents/` y `.cursor/agents/`; reglas en `.claude/rules/`
+y `.cursor/rules/`; flujos `/review` y `/fix-issue` en `.claude/commands/` y
+`.cursor/skills/`. Al editar uno, actualiza su copia en la otra carpeta.
 
 | Agente | Uso |
 |---|---|
-| `code-writter` | Escribe código (features, CRUD, tests) |
-| `code-reviewer` | Revisa calidad/convenciones **antes de cada commit** |
-| `security-auditor` | Auditoría de seguridad (auth, 2FA, roles, uploads, infra) |
-| `ux-ui-desginer` | Vistas Blade + Tailwind + Alpine (dashboard, tablas, forms) |
+| `code-writter` | Escribe código y pruebas |
+| `code-reviewer` | Revisa calidad y convenciones **antes de cada commit** |
+| `security-auditor` | Auditoría (auth, 2FA, roles, entradas, archivos, puente, infraestructura) |
+| `ux-ui-desginer` | Vistas Blade + Tailwind + Alpine |
 
-Pipeline habitual: `code-writter` → `code-reviewer` (+ `security-auditor` si toca auth/roles/input/infra) → commit.
+Flujo habitual: `code-writter` → `code-reviewer` (+ `security-auditor` si toca
+auth, roles, entradas, puente o infraestructura) → commit.

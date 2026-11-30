@@ -1,14 +1,14 @@
 # Code Style Rules — Dashboard Jefe de Zona
 
 Project-specific code style for the Tren Maya "Dashboard Jefe de Zona"
-(Laravel 11 / PHP 8.3, Blade + Tailwind + Alpine.js, MySQL 8). These extend
+(Laravel 11 / PHP 8.3+, Blade + Tailwind + Alpine.js, MySQL 8). These extend
 the global coding-style rules and are enforced by the `code-writter` and
 `code-reviewer` agents in this repo.
 
 ## Standard
 
-- PSR-12, checked with `./vendor/bin/pint --test` (Laravel's bundled Pint).
-  Run `./vendor/bin/pint` before considering any PHP change done.
+- PSR-12, checked with `./vendor/bin/pint --test <files>`. Run Pint **only on
+  the files you changed**: running it over `app/` reformats unrelated files.
 - Generate scaffolding with `php artisan make:*` (`model -mcr`, `request`,
   `policy`, `migration`) instead of hand-writing boilerplate — keeps
   namespaces, imports, and stubs consistent with Laravel conventions.
@@ -73,7 +73,7 @@ final class ExampleController extends Controller
 - Booleans: `is`/`has`/`should`/`can` prefix (`isBlockedField`,
   `canDelete`).
 - Routes: `kebab-case` URIs, resourceful naming (`examples.index`,
-  `examples.store`) — reuse the generic CRUD module's route naming
+  `examples.store`) — reuse the route naming of the closest module
   pattern rather than inventing a new one per feature.
 - Blade partials/components: `kebab-case` filenames matching the
   component tag (`x-kpi-card` → `kpi-card.blade.php`).
@@ -84,13 +84,14 @@ final class ExampleController extends Controller
   server-side by trusted code — never for user input or anything derived
   from it.
 - Extract to `resources/views/components` anything reused more than
-  twice (KPI cards, table shells, layout chrome) instead of copy-pasting
-  markup across views.
+  twice (KPI cards, table shells, layout chrome).
 - Alpine.js only for genuine client-side interaction (toggle, filter,
-  modal state) — don't reach for it to duplicate state Blade already
-  renders server-side.
-- Mixed PHP/HTML in views: keep logic to conditionals/loops; push
-  anything heavier into the controller/service/view composer.
+  modal state) — don't duplicate state Blade already renders server-side.
+- Keep logic in views to conditionals/loops; push anything heavier into the
+  controller/service/view composer.
+- Accessibility, dark mode, loading screen and shared-file rules: see
+  "Reglas de interfaz" in `AGENTS.md`.
+- Business dates and times are `America/Cancun`.
 
 ## File & Function Shape
 
@@ -109,15 +110,10 @@ final class ExampleController extends Controller
 - `$guarded = []` on any model.
 - Bare `catch (\Exception $e) {}` — log and handle, never swallow
   silently.
-- New routes/actions without a backing Policy, even for the single
-  current user.
+- New routes/actions without a backing Policy or Gate.
 
 ## Reference
 
-Follow the `laravel-patterns` and `laravel-security` skills for deeper
-examples (query objects, transactions, Sanctum abilities, CSP headers) —
-this file covers this project's specific conventions, not Laravel's full
-surface area. The generic CRUD module under active development is meant
-to be adapted, not forked, once the real data model lands — keep it
-generic enough that swapping field names doesn't require restructuring
-the controller/policy/request layer.
+`AGENTS.md` is the project's source of truth; this file only adds code-style
+detail. Follow the existing module closest to what you are building
+(`app/Services/<Module>`, its Policy, Requests and tests).

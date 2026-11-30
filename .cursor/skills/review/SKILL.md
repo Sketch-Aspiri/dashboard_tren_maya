@@ -5,7 +5,7 @@ description: Review code that was just written or modified in the Dashboard Jefe
 
 # Review
 
-Code was just written or modified. Review it before it's considered done — this is mandatory for every change, no matter how small (see `code-review.md`: review is required after writing or modifying code, and before any commit).
+Code was just written or modified. Review it before it's considered done — this is mandatory for every change, no matter how small (review is required after writing or modifying code, and before any commit).
 
 Target: $ARGUMENTS
 
@@ -41,7 +41,7 @@ Use TodoWrite to track the phases of this command.
 **Goal**: Don't let a security-sensitive change slip through on a quality review alone.
 
 **Actions**:
-1. Check whether the reviewed change touches: authentication, 2FA, roles/permissions, user input handling, file uploads, the CRUD module, database queries, or server/Nginx/MySQL configuration.
+1. Check whether the reviewed change touches: authentication, 2FA, roles/permissions, user input handling, file uploads, database queries, the ecosystem bridge/SSO, or server/Nginx/MySQL configuration.
 2. If yes, launch the `security-auditor` agent on the same scope — run it alongside `code-reviewer`, not instead of it.
 3. If the change is purely visual (Blade/Tailwind styling with no new input or data flow), it's fine to skip this phase — say so explicitly rather than silently omitting it.
 
@@ -63,10 +63,10 @@ Use TodoWrite to track the phases of this command.
 **Goal**: Apply the project's approval criteria, don't just list issues and stop.
 
 **Actions**:
-1. Apply the approval criteria from `code-review.md`:
+1. Apply the approval criteria of the `code-reviewer` agent:
    - **Approve** — no CRITICAL or HIGH issues.
-   - **Warning** — only HIGH issues (mergeable with caution).
-   - **Block** — any CRITICAL issue found.
+   - **Warning** — only MEDIUM issues.
+   - **Block** — any CRITICAL or HIGH issue, or a failing check.
 2. State the verdict plainly.
 3. If there are CRITICAL or HIGH findings, ask the user what they want to do: fix now, fix later, or proceed as-is. Don't silently proceed past a CRITICAL finding.
 

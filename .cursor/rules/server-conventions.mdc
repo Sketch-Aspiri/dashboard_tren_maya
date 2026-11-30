@@ -35,14 +35,14 @@ that agent before merge.
 | OS | Ubuntu 24.04 LTS |
 | Web server | Nginx (managed via CloudPanel) |
 | Panel | CloudPanel (free tier) |
-| PHP | 8.3, PHP-FPM |
+| PHP | 8.3+ (PHP-FPM) |
 | Database | MySQL 8, local to the VPS |
 | Host | Hostinger VPS, KVM 2 (2 vCPU / 8 GB RAM / NVMe), US datacenter |
 | Remote access | Public HTTPS domain for the app (80/443); Tailscale for SSH + CloudPanel |
 | TLS | Let's Encrypt, auto-renewal |
 
 Don't introduce a different web server, panel, or DB engine without an
-explicit decision recorded — this stack is fixed for v1.
+explicit decision recorded.
 
 ## Access
 
@@ -71,40 +71,34 @@ explicit decision recorded — this stack is fixed for v1.
 
 ## Deployment Flow
 
-Deploys run over SSH (Tailscale only) — never run these against a host
-you haven't confirmed is the intended environment.
+Production runs from `master`. Deploy over SSH (Tailscale only), **as the site
+user, never as root** (root-owned files make `git merge` fail halfway):
 
 ```bash
-# Standard deploy sequence (run as the site user, over SSH via VPN)
-git pull origin main
-composer install --no-dev --optimize-autoloader
-npm ci && npm run build
-php artisan migrate --force
-php artisan config:cache
-php artisan route:cache
-php artisan view:cache
-php artisan queue:restart      # if queue workers are running
+bash deploy/vps/deploy.sh   # backup, maintenance, merge --ff-only, composer,
+                            # assets, migrate, caches, queue restart, up
 ```
 
-- `--no-dev` on `composer install` in production — dev dependencies
-  (testing, debugging tools) never ship to prod.
-- Run `migrate --force` deliberately, never as a blind default in a script
-  that could target the wrong environment — confirm target host first.
-- After `config:cache`, a raw `env()` call outside `config/*.php` will
-  silently return `null` in request code — config values must be read via
-  `config('key')`, sourced from a `config/*.php` file, never `env()`
-  directly in application code (Laravel 11 standard practice, and
-  mandatory here since config caching is part of the deploy flow).
-- Re-run `config:cache`/`route:cache`/`view:cache` after every deploy —
-  stale cached config/routes are a common source of "works locally, wrong
-  in prod."
+- Confirm the target host before running anything that migrates.
+- The VPS has no Node: run `npm run build` on the PC and upload
+  `public/build` (it is in `.gitignore`).
+- **Never edit or copy code on the server by hand.** Untracked or modified files
+  there are lost or block the next deploy; every change goes through `master`.
+- `--no-dev` on `composer install` in production.
+- After `config:cache`, an `env()` call outside `config/*.php` returns `null` —
+  read configuration with `config('key')`.
+- Re-run `config:cache`/`route:cache`/`view:cache` after every deploy or `.env`
+  change.
+- Never print secret values (`.env`, keys) to a terminal or log; compare them by
+  length or fingerprint. A secret that was exposed must be rotated.
+- Trusted proxies come only from `TRUSTED_PROXIES` (empty = none, never `*`).
 
 ## File Permissions
 
 - `storage/` and `bootstrap/cache/` writable by the PHP-FPM process user
   only — never `chmod 777`. Use the CloudPanel site user's group
   ownership instead of loosening world permissions.
-- Uploaded files (once the CRUD module handles them) are stored via
+- Uploaded files are stored via
   Laravel's `Storage` facade with a configured disk — never written
   directly to a path assembled from user input.
 
@@ -114,9 +108,9 @@ php artisan queue:restart      # if queue workers are running
   `artisan schedule:run` every minute (CloudPanel's cron UI or
   `crontab -e` for the site user) — don't add duplicate per-task cron
   entries outside the scheduler.
-- If/when queue workers are introduced, run them under a process
-  supervisor (`supervisor` or systemd unit), not a bare backgrounded
-  `artisan queue:work` that dies on SSH disconnect or server reboot.
+- The queue worker (`--queue=nube,default`) runs under Supervisor
+  (`deploy/vps/supervisor-dashboard.conf`), never as a bare backgrounded
+  `artisan queue:work`. `retry_after` must stay greater than `--timeout`.
 
 ## Backups
 
