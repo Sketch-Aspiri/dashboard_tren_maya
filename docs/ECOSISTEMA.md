@@ -74,7 +74,7 @@ El portal es el origen. Reparte por `GET|PUT|DELETE /interno/portal/avatar` a lo
 - El service worker del portal solo abre los hosts de su lista `ECOSYSTEM_HOSTS` (`public/sw.js`).
 
 ### Calendario
-Con `CALENDARIO_CAPAS_DASHBOARD=true`, el portal lee cumpleaños y vacaciones con `GET /interno/portal/calendario/{cumpleanos|vacaciones}` del Dashboard (solo lectura, con caché). **Pendiente al 2026-11-30:** esas rutas del Dashboard están en la rama `feature/calendario-capas`, aún sin integrar en `master`.
+Con `CALENDARIO_CAPAS_DASHBOARD=true`, el portal lee cumpleaños y vacaciones con `GET /interno/portal/calendario/{cumpleanos|vacaciones}` del Dashboard (solo lectura, con caché). Las vacaciones las ve quien administra el portal, salvo `CALENDARIO_VACACIONES_PARA_TODOS=true`.
 
 ### Equipos y subequipos
 El Dashboard crea en Tickets los equipos nuevos con `POST /interno/equipos` (equipo central más subequipo por estación; solo agrega). En Tickets: `ecosystem:sync-station-teams` y `ecosystem:place-station-teams`.
