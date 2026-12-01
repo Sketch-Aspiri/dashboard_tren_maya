@@ -5,10 +5,13 @@ namespace App\Services\Vacaciones;
 use App\Models\Empleado;
 use App\Models\User;
 use App\Models\VacacionCatalogoPeriodo;
+use App\Models\VacacionEstacionEnvio;
 use App\Models\VacacionEstacionTope;
 use App\Models\VacacionPlan;
 use App\Models\VacacionSeleccion;
 use App\Services\Ecosistema\AvisosEcosistema;
+use Closure;
+use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
 
@@ -28,10 +31,36 @@ final class SeleccionVacacionService
             throw ValidationException::withMessages(['plan' => __('Tu ficha no tiene estación asignada. Avisa a la Zona.')]);
         }
 
-        return VacacionPlan::query()->firstOrCreate(
+        $plan = VacacionPlan::query()->firstOrCreate(
             ['anio' => $anio, 'empleado_id' => $empleado->id],
             ['estacion_id' => $empleado->estacion_id, 'estado' => VacacionPlan::BORRADOR, 'dias_correspondientes' => VacacionDiasCorrespondientes::para($empleado->fecha_ingreso, $anio)],
         );
+
+        return $plan->estacion_id === $empleado->estacion_id ? $plan : $this->mudar($plan, $empleado->estacion_id);
+    }
+
+    /**
+     * Ejecuta un cambio con la estación bloqueada, para que nadie modifique una selección mientras la
+     * estación se envía a Edificio. Falla si ya está en Edificio o con visto bueno.
+     *
+     * @template T
+     *
+     * @param  Closure(VacacionEstacionEnvio): T  $accion
+     * @return T
+     */
+    public function conEstacionAbierta(int $anio, int $estacionId, Closure $accion): mixed
+    {
+        VacacionEstacionEnvio::query()->firstOrCreate(['anio' => $anio, 'estacion_id' => $estacionId], ['estado' => VacacionEstacionEnvio::ABIERTA]);
+
+        return DB::transaction(function () use ($anio, $estacionId, $accion) {
+            $envio = VacacionEstacionEnvio::query()->where(['anio' => $anio, 'estacion_id' => $estacionId])->lockForUpdate()->firstOrFail();
+
+            if (! $envio->abierta()) {
+                throw ValidationException::withMessages(['plan' => __('La estación ya se envió a Edificio. No se puede cambiar.')]);
+            }
+
+            return $accion($envio);
+        });
     }
 
     public function tope(int $anio, int $estacionId): int
@@ -46,11 +75,11 @@ final class SeleccionVacacionService
      */
     public function guardar(VacacionPlan $plan, array $porTrimestre): VacacionPlan
     {
-        return DB::transaction(function () use ($plan, $porTrimestre) {
+        return $this->conEstacionAbierta($plan->anio, $plan->estacion_id, function () use ($plan, $porTrimestre) {
             $plan = VacacionPlan::query()->lockForUpdate()->findOrFail($plan->id);
 
             if (! $plan->editable()) {
-                throw ValidationException::withMessages(['plan' => __('Tu selección ya fue enviada. Retírala para cambiarla.')]);
+                throw ValidationException::withMessages(['plan' => __('La selección ya fue enviada. Hay que retirarla para cambiarla.')]);
             }
 
             $elegidos = $this->resolver($plan, $porTrimestre);
@@ -62,17 +91,18 @@ final class SeleccionVacacionService
                 VacacionSeleccion::query()->create(['plan_id' => $plan->id, 'trimestre' => $periodo->trimestre, 'catalogo_periodo_id' => $periodo->id]);
             }
 
-            if ($plan->estado === VacacionPlan::RECHAZADA) {
-                $plan->update(['estado' => VacacionPlan::BORRADOR]);
-            }
+            $plan->update([
+                'sin_vacaciones' => false,
+                'estado' => $plan->estado === VacacionPlan::RECHAZADA ? VacacionPlan::BORRADOR : $plan->estado,
+            ]);
 
             return $plan->load('selecciones.periodo');
         });
     }
 
-    public function enviar(VacacionPlan $plan): VacacionPlan
+    public function enviar(VacacionPlan $plan, ?User $cargadaPor = null): VacacionPlan
     {
-        $plan = DB::transaction(function () use ($plan) {
+        $plan = $this->conEstacionAbierta($plan->anio, $plan->estacion_id, function () use ($plan, $cargadaPor) {
             $plan = VacacionPlan::query()->with('selecciones.periodo')->lockForUpdate()->findOrFail($plan->id);
 
             if (! $plan->editable()) {
@@ -80,67 +110,85 @@ final class SeleccionVacacionService
             }
 
             if ($plan->dias_correspondientes === 0) {
-                throw ValidationException::withMessages(['plan' => __('No te corresponden vacaciones en este año.')]);
+                throw ValidationException::withMessages(['plan' => __('No corresponden vacaciones en este año.')]);
             }
-
-            // Serializa los envíos de la misma estación para que el tope no se rebase con envíos simultáneos.
-            VacacionPlan::query()->where(['anio' => $plan->anio, 'estacion_id' => $plan->estacion_id])->lockForUpdate()->get(['id']);
 
             $elegidos = $plan->selecciones->map->periodo->values()->all();
             $this->validar($plan, $elegidos);
 
             if ($plan->diasElegidos() !== $plan->dias_correspondientes) {
-                throw ValidationException::withMessages(['plan' => __('Debes completar exactamente tus :n días (llevas :x).', ['n' => $plan->dias_correspondientes, 'x' => $plan->diasElegidos()])]);
+                throw ValidationException::withMessages(['plan' => __('Hay que completar exactamente :n días (van :x).', ['n' => $plan->dias_correspondientes, 'x' => $plan->diasElegidos()])]);
             }
 
-            $plan->update(['estado' => VacacionPlan::ENVIADA, 'enviada_at' => now(), 'comentario' => null, 'resuelta_por' => null, 'resuelta_at' => null]);
+            $plan->update([
+                'estado' => VacacionPlan::ENVIADA, 'enviada_at' => now(), 'comentario' => null,
+                'resuelta_por' => null, 'resuelta_at' => null, 'sin_vacaciones' => false,
+                'cargada_por' => $cargadaPor?->id,
+            ]);
 
             return $plan;
         });
 
-        $this->avisos->vacacionPlanEnviado($plan->loadMissing(['empleado:id,nombre_completo', 'estacion:id,nombre']));
-
-        return $plan;
-    }
-
-    /** La persona retira su envío (solo si aún no está autorizado) para corregirlo. */
-    public function retirar(VacacionPlan $plan): VacacionPlan
-    {
-        if ($plan->estado !== VacacionPlan::ENVIADA) {
-            throw ValidationException::withMessages(['plan' => __('Solo se puede retirar una selección enviada que aún no se autoriza.')]);
+        if ($cargadaPor === null) {
+            $this->avisos->vacacionPlanEnviado($plan->loadMissing(['empleado:id,nombre_completo', 'estacion:id,nombre']));
         }
 
-        $plan->update(['estado' => VacacionPlan::BORRADOR, 'enviada_at' => null]);
-
         return $plan;
     }
 
-    public function autorizar(VacacionPlan $plan, User $usuario, ?string $comentario): VacacionPlan
+    /** La persona retira su envío (solo mientras la estación no se mande a Edificio) para corregirlo. */
+    public function retirar(VacacionPlan $plan): VacacionPlan
     {
-        return $this->resolverPlan($plan, $usuario, VacacionPlan::AUTORIZADA, $comentario);
-    }
-
-    public function rechazar(VacacionPlan $plan, User $usuario, string $comentario): VacacionPlan
-    {
-        return $this->resolverPlan($plan, $usuario, VacacionPlan::RECHAZADA, $comentario);
-    }
-
-    private function resolverPlan(VacacionPlan $plan, User $usuario, string $estado, ?string $comentario): VacacionPlan
-    {
-        $plan = DB::transaction(function () use ($plan, $usuario, $estado, $comentario) {
+        return $this->conEstacionAbierta($plan->anio, $plan->estacion_id, function () use ($plan) {
             $plan = VacacionPlan::query()->lockForUpdate()->findOrFail($plan->id);
 
             if ($plan->estado !== VacacionPlan::ENVIADA) {
-                throw ValidationException::withMessages(['plan' => __('Esa selección ya fue resuelta o la persona la retiró.')]);
+                throw ValidationException::withMessages(['plan' => __('Solo se puede retirar una selección enviada que aún no se autoriza.')]);
             }
 
-            $plan->update(['estado' => $estado, 'resuelta_por' => $usuario->id, 'resuelta_at' => now(), 'comentario' => $comentario]);
-            activity('vacaciones')->performedOn($plan)->causedBy($usuario)->withProperties(['estado' => $estado])->log('selección de vacaciones '.$estado);
+            $plan->update(['estado' => VacacionPlan::BORRADOR, 'enviada_at' => null]);
 
             return $plan;
         });
+    }
 
-        $this->avisos->vacacionPlanResuelto($plan);
+    /**
+     * Datos del selector de periodos (propios o los que carga el jefe).
+     *
+     * @return array{plan: VacacionPlan, anio: int, catalogo: Collection, tope: int, picos: array<int, int>, elegidos: Collection, abierta: bool}
+     */
+    public function datosSeleccion(VacacionPlan $plan): array
+    {
+        $plan->load('selecciones.periodo');
+        $catalogo = VacacionCatalogoPeriodo::query()->where('anio', $plan->anio)->orderBy('inicio')->orderBy('dias')->get();
+        $ocupacion = $this->ocupacion($plan->anio, $plan->estacion_id, $plan->id);
+
+        return [
+            'plan' => $plan,
+            'anio' => $plan->anio,
+            'catalogo' => $catalogo->groupBy('trimestre'),
+            'tope' => $this->tope($plan->anio, $plan->estacion_id),
+            'picos' => $catalogo->mapWithKeys(fn ($p) => [$p->id => $this->pico($p, $ocupacion)])->all(),
+            'elegidos' => $plan->selecciones->pluck('catalogo_periodo_id', 'trimestre'),
+            'abierta' => $this->estacionAbierta($plan),
+        ];
+    }
+
+    public function estacionAbierta(VacacionPlan $plan): bool
+    {
+        $envio = VacacionEstacionEnvio::query()->where(['anio' => $plan->anio, 'estacion_id' => $plan->estacion_id])->first();
+
+        return $envio === null || $envio->abierta();
+    }
+
+    /** Al cambiar de estación, la selección se va con la persona y hay que volver a enviarla (el visto bueno se respeta). */
+    private function mudar(VacacionPlan $plan, int $estacionId): VacacionPlan
+    {
+        if ($plan->estado === VacacionPlan::AUTORIZADA || ! $this->estacionAbierta($plan)) {
+            return $plan;
+        }
+
+        $plan->update(['estacion_id' => $estacionId, 'estado' => VacacionPlan::BORRADOR, 'enviada_at' => null, 'sin_vacaciones' => false]);
 
         return $plan;
     }
@@ -220,11 +268,11 @@ final class SeleccionVacacionService
         $trimestres = array_map(fn ($p) => $p->trimestre, $elegidos);
 
         if (count($trimestres) !== count(array_unique($trimestres))) {
-            throw ValidationException::withMessages(['plan' => __('Solo puedes elegir un periodo por trimestre.')]);
+            throw ValidationException::withMessages(['plan' => __('Solo se puede elegir un periodo por trimestre.')]);
         }
 
         if (array_sum(array_map(fn ($p) => $p->dias, $elegidos)) > $plan->dias_correspondientes) {
-            throw ValidationException::withMessages(['plan' => __('Pasas de tus :n días de vacaciones.', ['n' => $plan->dias_correspondientes])]);
+            throw ValidationException::withMessages(['plan' => __('Se pasa de los :n días de vacaciones.', ['n' => $plan->dias_correspondientes])]);
         }
 
         foreach ($elegidos as $a) {
@@ -240,7 +288,7 @@ final class SeleccionVacacionService
 
         foreach ($elegidos as $p) {
             if ($this->pico($p, $ocupacion) >= $tope) {
-                throw ValidationException::withMessages(['plan' => __('El periodo :p ya está lleno en tu estación (máximo :n a la vez).', ['p' => $p->etiqueta(), 'n' => $tope])]);
+                throw ValidationException::withMessages(['plan' => __('El periodo :p ya está lleno en la estación (máximo :n a la vez).', ['p' => $p->etiqueta(), 'n' => $tope])]);
             }
         }
     }

@@ -72,6 +72,7 @@ use App\Http\Controllers\VacacionCalendarioController;
 use App\Http\Controllers\VacacionCatalogoController;
 use App\Http\Controllers\VacacionConsolidadoController;
 use App\Http\Controllers\VacacionController;
+use App\Http\Controllers\VacacionEstacionController;
 use App\Http\Controllers\VacacionImportacionController;
 use App\Http\Controllers\VacacionRevisionController;
 use App\Http\Controllers\VacacionSemanaController;
@@ -379,6 +380,9 @@ Route::middleware(['auth', 'verified', 'two-factor.verified', 'solo-personal'])-
         Route::get('/seleccion', [VacacionRevisionController::class, 'index'])->name('seleccion.revision');
         Route::get('/seleccion/calendario', [VacacionCalendarioController::class, 'index'])->name('seleccion.calendario');
         Route::get('/seleccion/catalogo', [VacacionCatalogoController::class, 'index'])->name('seleccion.catalogo');
+        Route::get('/seleccion/excel', [VacacionEstacionController::class, 'excel'])
+            ->middleware('throttle:insumos-export')->name('seleccion.excel');
+        Route::get('/seleccion/cargar/{empleado}', [VacacionEstacionController::class, 'cargar'])->whereNumber('empleado')->name('seleccion.cargar');
         Route::get('/periodos/{periodo}/consolidado', [VacacionConsolidadoController::class, 'descargar'])
             ->whereNumber('periodo')->middleware('throttle:insumos-export')->name('consolidado.descargar');
 
@@ -387,8 +391,12 @@ Route::middleware(['auth', 'verified', 'two-factor.verified', 'solo-personal'])-
             Route::post('/mi/enviar', [MiVacacionController::class, 'enviar'])->name('mi.enviar');
             Route::post('/mi/retirar', [MiVacacionController::class, 'retirar'])->name('mi.retirar');
 
-            Route::post('/seleccion/{plan}/autorizar', [VacacionRevisionController::class, 'autorizar'])->whereNumber('plan')->name('seleccion.autorizar');
-            Route::post('/seleccion/{plan}/rechazar', [VacacionRevisionController::class, 'rechazar'])->whereNumber('plan')->name('seleccion.rechazar');
+            Route::post('/seleccion/enviar', [VacacionEstacionController::class, 'enviar'])->name('seleccion.enviar');
+            Route::post('/seleccion/cargar/{empleado}', [VacacionEstacionController::class, 'guardar'])->whereNumber('empleado')->name('seleccion.cargar.guardar');
+            Route::post('/seleccion/cargar/{empleado}/sin', [VacacionEstacionController::class, 'sinVacaciones'])->whereNumber('empleado')->name('seleccion.sin');
+            Route::delete('/seleccion/cargar/{empleado}/sin', [VacacionEstacionController::class, 'conVacaciones'])->whereNumber('empleado')->name('seleccion.sin.quitar');
+            Route::post('/seleccion/estaciones/{estacion}/visto-bueno', [VacacionEstacionController::class, 'vistoBueno'])->whereNumber('estacion')->name('seleccion.visto-bueno');
+            Route::post('/seleccion/estaciones/{estacion}/devolver', [VacacionEstacionController::class, 'devolver'])->whereNumber('estacion')->name('seleccion.devolver');
             Route::patch('/seleccion/{plan}/dias', [VacacionRevisionController::class, 'dias'])->whereNumber('plan')->name('seleccion.dias');
             Route::post('/seleccion/catalogo/generar', [VacacionCatalogoController::class, 'generar'])->name('seleccion.catalogo.generar');
             Route::patch('/seleccion/catalogo/periodos/{periodo}', [VacacionCatalogoController::class, 'periodo'])->whereNumber('periodo')->name('seleccion.catalogo.periodo');

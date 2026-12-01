@@ -38,7 +38,7 @@ Es parte del **Sistema de Gestión Territorial Zona Oriente** junto con Tickets
 | Personal | `/agenda/personal` | Importa el Excel arrastrándolo (vista previa y aplicar) |
 | Asistencia | `/asistencia/captura`, `/asistencia/zona` | Turno por persona, comisionados, oficios .docx/.pdf, oficios de comisión anexos y escritura opcional en Google Sheets (apagada sin `ASISTENCIA_SHEETS_ACTIVO=true`) |
 | Rol de horarios | `/horarios` | Importar o crear; la estación pide cambios, la Zona autoriza; consolidado semanal |
-| Vacaciones | `/vacaciones` | Rol anual, solicitudes de cambio, selección del año siguiente por cada persona (`/vacaciones/mi`) y quién sale y quién entra cada semana (`/vacaciones/semana`) |
+| Vacaciones | `/vacaciones` | Rol anual, solicitudes de cambio, selección del año siguiente por cada persona (`/vacaciones/mi`) y quién sale y quién entra cada semana (`/vacaciones/semana`). En `/vacaciones/seleccion` el jefe de estación carga a quien no pudo entrar y envía la estación; Edificio da el visto bueno y descarga el Excel para Coordinación |
 | Cumpleaños | `/cumpleanos` | Solo día y mes; aviso diario |
 | Solicitud de insumos | `/insumos` | Fondo rotatorio: revisión de Zona, Coordinación, catálogo, inventario, proveedores, cotizaciones, facturas CFDI verificadas en el SAT y PDF de comprobación |
 | Solicitud de papelería | `/papeleria` | Formato oficial en Excel |
@@ -250,7 +250,7 @@ el portal. Roles en `App\Support\Roles`:
 | Rol | Alcance |
 |---|---|
 | **Jefe de Zona** / **Administrador** (pueden combinarse) | Todo. Solo ellos dan permisos de secciones a las estaciones y usan el asistente. Solo el Administrador gestiona usuarios, equipos y nubes |
-| **Edificio** | Todos los datos y la estructura. Captura lo de Edificio Zonal Este y revisa insumos, papelería y vacaciones (también lo propio; nadie resuelve su propia selección de vacaciones). No gestiona usuarios ni usa el asistente |
+| **Edificio** | Todos los datos y la estructura. Captura lo de Edificio Zonal Este y revisa insumos, papelería y vacaciones (también lo propio). En la selección de vacaciones hace de jefe de Edificio Zonal Este y da el visto bueno por estación, incluida la suya. No gestiona usuarios ni usa el asistente |
 | **Estación** (`users.estacion_id`) | Lo de su estación: captura de los módulos y las secciones u hojas que le permitan |
 | **Personal** | Solo su selección de vacaciones, perfil, avisos y salir (`RestringirPersonal`: una ruta que deba abrirse a este rol se agrega a ese middleware) |
 

@@ -20,12 +20,15 @@ class VacacionPlan extends Model
     protected $table = 'vacacion_planes';
 
     /** @var list<string> */
-    protected $fillable = ['anio', 'empleado_id', 'estacion_id', 'dias_correspondientes', 'estado', 'enviada_at', 'resuelta_por', 'resuelta_at', 'comentario'];
+    protected $fillable = [
+        'anio', 'empleado_id', 'estacion_id', 'dias_correspondientes', 'estado', 'enviada_at',
+        'resuelta_por', 'resuelta_at', 'comentario', 'cargada_por', 'sin_vacaciones',
+    ];
 
     /** @return array<string, string> */
     protected function casts(): array
     {
-        return ['enviada_at' => 'datetime', 'resuelta_at' => 'datetime'];
+        return ['enviada_at' => 'datetime', 'resuelta_at' => 'datetime', 'sin_vacaciones' => 'boolean'];
     }
 
     public function empleado(): BelongsTo
@@ -41,6 +44,11 @@ class VacacionPlan extends Model
     public function selecciones(): HasMany
     {
         return $this->hasMany(VacacionSeleccion::class, 'plan_id');
+    }
+
+    public function cargadaPor(): BelongsTo
+    {
+        return $this->belongsTo(User::class, 'cargada_por');
     }
 
     /** Se puede elegir mientras no esté enviada ni autorizada. */

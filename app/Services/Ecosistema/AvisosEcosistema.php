@@ -14,6 +14,7 @@ use App\Models\PtarRegistro;
 use App\Models\SolicitudInsumo;
 use App\Models\User;
 use App\Models\VacacionConsolidado;
+use App\Models\VacacionEstacionEnvio;
 use App\Models\VacacionPeriodo;
 use App\Models\VacacionPlan;
 use App\Models\VacacionSolicitud;
@@ -164,11 +165,11 @@ final class AvisosEcosistema
         );
     }
 
-    /** Una persona envió su selección de vacaciones → Edificio y Jefe de Zona. */
+    /** Una persona envió su selección de vacaciones → el jefe de su estación. */
     public function vacacionPlanEnviado(VacacionPlan $plan): void
     {
         $this->enviar(
-            fn () => $this->deEdificio()->merge($this->jefesDeZona()),
+            fn () => $this->jefesDeEstacion((int) $plan->estacion_id),
             'vacaciones',
             __('Selección de vacaciones por revisar'),
             __(':estacion: una persona envió sus vacaciones :anio.', ['estacion' => $this->limpio((string) ($plan->estacion->nombre ?? __('Una estación')), 40), 'anio' => $plan->anio]),
@@ -176,7 +177,35 @@ final class AvisosEcosistema
         );
     }
 
-    /** La Zona resolvió la selección de una persona → su cuenta. */
+    /** El jefe envió la estación completa → Edificio. */
+    public function vacacionEstacionEnviada(VacacionEstacionEnvio $envio): void
+    {
+        $this->enviar(
+            fn () => $this->deEdificio(),
+            'vacaciones',
+            __('Estación lista para visto bueno'),
+            __(':estacion envió la selección de vacaciones :anio.', ['estacion' => $this->limpio((string) ($envio->estacion->nombre ?? __('Una estación')), 40), 'anio' => $envio->anio]),
+            route('vacaciones.seleccion.revision', [], false),
+        );
+    }
+
+    /** Edificio dio el visto bueno o devolvió la estación → el jefe. */
+    public function vacacionEstacionResuelta(VacacionEstacionEnvio $envio): void
+    {
+        $aprobada = $envio->estado === VacacionEstacionEnvio::VISTO_BUENO;
+
+        $this->enviar(
+            fn () => $this->jefesDeEstacion((int) $envio->estacion_id),
+            'vacaciones',
+            $aprobada ? __('Visto bueno de vacaciones') : __('Selección de vacaciones devuelta'),
+            $aprobada
+                ? __('Edificio dio el visto bueno a las vacaciones :anio de tu estación.', ['anio' => $envio->anio])
+                : __('Edificio devolvió la selección de vacaciones :anio.', ['anio' => $envio->anio]),
+            route('vacaciones.seleccion.revision', [], false),
+        );
+    }
+
+    /** Edificio autorizó la selección de una persona (visto bueno) → su cuenta. */
     public function vacacionPlanResuelto(VacacionPlan $plan): void
     {
         $autorizada = $plan->estado === VacacionPlan::AUTORIZADA;
@@ -461,6 +490,18 @@ final class AvisosEcosistema
     private function jefesDeZona(): Collection
     {
         return User::role('Jefe de Zona')->get();
+    }
+
+    /** @return Collection<int, User> */
+    private function jefesDeEstacion(int $estacionId): Collection
+    {
+        // "Edificio Zonal Este" no tiene jefe con cuenta Estación: lo atiende Edificio.
+        if ($estacionId === Estacion::edificioId()) {
+            return $this->deEdificio();
+        }
+
+        return User::role('Estación')->where('estacion_id', $estacionId)->get()
+            ->filter(fn (User $u): bool => in_array(Areas::JEFE, $u->areas(), true))->values();
     }
 
     /** @return Collection<int, User> */

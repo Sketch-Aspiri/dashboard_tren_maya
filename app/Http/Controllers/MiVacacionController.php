@@ -3,7 +3,6 @@
 namespace App\Http\Controllers;
 
 use App\Http\Requests\GuardarSeleccionVacacionRequest;
-use App\Models\VacacionCatalogoPeriodo;
 use App\Models\VacacionPlan;
 use App\Services\Vacaciones\SeleccionVacacionService;
 use Illuminate\Contracts\View\View;
@@ -21,26 +20,16 @@ class MiVacacionController extends Controller
     {
         $this->authorize('propio', VacacionPlan::class);
 
-        $anio = (int) config('vacaciones.anio_seleccion');
-        $plan = $this->service->planDe($request->user()->empleado, $anio)->load('selecciones.periodo');
-        $ocupacion = $this->service->ocupacion($anio, $plan->estacion_id, $plan->id);
-        $catalogo = VacacionCatalogoPeriodo::query()->where('anio', $anio)->orderBy('inicio')->orderBy('dias')->get();
+        $datos = $this->service->datosSeleccion($this->service->planDe($request->user()->empleado, (int) config('vacaciones.anio_seleccion')));
 
-        return view('vacaciones.seleccion.mi', [
-            'plan' => $plan,
-            'anio' => $anio,
-            'catalogo' => $catalogo->groupBy('trimestre'),
-            'tope' => $this->service->tope($anio, $plan->estacion_id),
-            'picos' => $catalogo->mapWithKeys(fn ($p) => [$p->id => $this->service->pico($p, $ocupacion)])->all(),
-            'elegidos' => $plan->selecciones->pluck('catalogo_periodo_id', 'trimestre')->all(),
-        ]);
+        return view('vacaciones.seleccion.mi', $datos);
     }
 
     public function guardar(GuardarSeleccionVacacionRequest $request): RedirectResponse
     {
         $this->service->guardar($this->miPlan($request), $request->validated('periodos'));
 
-        return back()->with('status', __('Se guardó tu selección. Falta enviarla para que la revise la Zona.'));
+        return back()->with('status', __('Se guardó tu selección. Falta enviarla para que la revise tu jefe.'));
     }
 
     public function enviar(Request $request): RedirectResponse
@@ -48,7 +37,7 @@ class MiVacacionController extends Controller
         $this->authorize('propio', VacacionPlan::class);
         $this->service->enviar($this->miPlan($request));
 
-        return back()->with('status', __('Enviaste tu selección. La Zona la revisará.'));
+        return back()->with('status', __('Enviaste tu selección. Tu jefe de estación la revisará.'));
     }
 
     public function retirar(Request $request): RedirectResponse

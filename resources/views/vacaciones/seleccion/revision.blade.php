@@ -1,12 +1,12 @@
 @php
-    $etiquetas = ['enviada' => __('Por revisar'), 'autorizada' => __('Autorizadas'), 'rechazada' => __('Rechazadas'), 'borrador' => __('Sin enviar')];
+    $etiquetas = ['enviada' => __('Enviadas'), 'autorizada' => __('Autorizadas'), 'rechazada' => __('Rechazadas'), 'borrador' => __('Sin enviar')];
     $chips = ['enviada' => 'ins-chip-info', 'autorizada' => 'ins-chip-ok', 'rechazada' => 'ins-chip-error', 'borrador' => 'ins-chip-neutro'];
 @endphp
 
 <x-app-layout>
     <x-slot name="header">
         <x-vacaciones.titulo :titulo="__('Selección de vacaciones :anio', ['anio' => $anio])"
-                             :detalle="$esZona ? __('Autoriza o rechaza lo que envía cada persona') : auth()->user()->estacion?->nombre" />
+                             :detalle="$puedeVistoBueno ? __('Visto bueno de las estaciones enviadas') : ($aCargo ? __('Carga a quien faltó y envía tu estación') : ($esZona ? __('Consulta lo que envía cada estación') : auth()->user()->estacion?->nombre))" />
     </x-slot>
 
     <div class="py-6 sm:py-8">
@@ -14,7 +14,19 @@
             <x-vacaciones.nav activo="seleccion" />
             <x-insumos.avisos />
             @error('plan') <p class="ins-aviso-error">{{ $message }}</p> @enderror
+            @error('estacion') <p class="ins-aviso-error">{{ $message }}</p> @enderror
             @error('comentario') <p class="ins-aviso-error">{{ $message }}</p> @enderror
+
+            @if ($aCargo)
+                @include('vacaciones.seleccion._estacion')
+            @endif
+
+            @if ($esZona)
+                @include('vacaciones.seleccion._enviadas')
+            @endif
+
+            @if ($conBandeja)
+            <h2 class="font-heading text-lg font-semibold text-gray-900">{{ __('Selecciones por persona') }}</h2>
 
             <div class="flex flex-wrap items-center gap-2">
                 @foreach ($estados as $e)
@@ -25,9 +37,9 @@
 
             @forelse ($planes as $estacion => $items)
                 <section class="space-y-3">
-                    <h3 class="font-heading text-lg font-semibold text-gray-900">{{ $estacion }}</h3>
+                    <h3 class="font-heading text-base font-semibold text-gray-900">{{ $estacion }}</h3>
                     @foreach ($items as $plan)
-                        <article class="ins-card ins-card-pad space-y-3" x-data="{ rechazando: false }">
+                        <article class="ins-card ins-card-pad space-y-3">
                             <div class="flex flex-wrap items-start justify-between gap-2">
                                 <div>
                                     <p class="font-semibold text-gray-900">{{ $plan->empleado?->nombre_completo }}</p>
@@ -48,23 +60,11 @@
                                 <p class="text-sm text-gray-700"><span class="font-semibold">{{ __('Comentario:') }}</span> {{ $plan->comentario }}</p>
                             @endif
 
-                            @if ($esZona && $plan->estado === 'enviada')
-                                <div class="flex flex-wrap items-start gap-2">
-                                    <form method="POST" action="{{ route('vacaciones.seleccion.autorizar', $plan) }}" class="flex flex-wrap items-center gap-2">
-                                        @csrf
-                                        <input type="text" name="comentario" maxlength="500" class="ins-campo w-56" placeholder="{{ __('Comentario (opcional)') }}" aria-label="{{ __('Comentario al autorizar') }}">
-                                        <button type="submit" class="ins-btn-primario">{{ __('Autorizar') }}</button>
-                                    </form>
-                                    <button type="button" class="ins-btn-peligro" @click="rechazando = ! rechazando" :aria-expanded="rechazando">{{ __('Rechazar') }}</button>
-                                    <form method="POST" action="{{ route('vacaciones.seleccion.rechazar', $plan) }}" x-show="rechazando" x-cloak class="flex w-full flex-wrap items-center gap-2">
-                                        @csrf
-                                        <input type="text" name="comentario" maxlength="500" required class="ins-campo min-w-[16rem] flex-1" placeholder="{{ __('Qué debe cambiar la persona') }}" aria-label="{{ __('Motivo del rechazo') }}">
-                                        <button type="submit" class="ins-btn-peligro">{{ __('Confirmar rechazo') }}</button>
-                                    </form>
-                                </div>
+                            @if ($plan->cargada_por)
+                                <span class="ins-chip-neutro">{{ __('Cargada por el jefe') }}</span>
                             @endif
 
-                            @if ($esZona && $plan->editable())
+                            @if ($esZona && $plan->estado !== 'autorizada' && ! in_array($plan->estacion_id, $cerradas, true))
                                 <form method="POST" action="{{ route('vacaciones.seleccion.dias', $plan) }}" class="flex flex-wrap items-center gap-2 text-sm">
                                     @csrf
                                     @method('PATCH')
@@ -83,6 +83,7 @@
             @empty
                 <div class="ins-card ins-card-pad text-sm text-gray-600">{{ __('No hay selecciones en este estado.') }}</div>
             @endforelse
+            @endif
         </div>
     </div>
 </x-app-layout>

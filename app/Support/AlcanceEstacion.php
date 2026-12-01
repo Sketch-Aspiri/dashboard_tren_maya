@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Models\Estacion;
 use App\Models\User;
 
 /**
@@ -28,5 +29,18 @@ final class AlcanceEstacion
         }
 
         return $usuario->hasRole(Roles::ESTACION) ? $usuario->estacion_id : null;
+    }
+
+    /**
+     * Estación cuya selección de vacaciones carga y envía esta cuenta: la del jefe de estación o, para
+     * Edificio, "Edificio Zonal Este" (no tiene jefe con cuenta Estación). null si no le toca ninguna.
+     */
+    public static function estacionACargo(User $usuario): ?int
+    {
+        if ($usuario->hasRole(Roles::ESTACION)) {
+            return in_array(Areas::JEFE, $usuario->areas(), true) ? $usuario->estacion_id : null;
+        }
+
+        return $usuario->hasRole(Roles::EDIFICIO) ? Estacion::edificioId() : null;
     }
 }

@@ -28,7 +28,7 @@ class AccesibilidadRutasTest extends TestCase
     use RevisaAccesibilidad;
 
     /** Descargas, archivos, respuestas JSON y saltos a otros sistemas: no son pantallas. */
-    private const SIN_PANTALLA = '~^(ecosistema\.|interno\.|storage\.|sanctum\.|pulse|telescope)|\.(descargar|download|data|archivo|exportar|comprobante|evidencia|summary|buscar|verificar)$|^(fotos\.show|insumos\.(consolidado|formato|ficha|facturas\.comprobacion(\.mes)?)|nube\.(callback|conectar)|notificaciones\.open|secciones\.(archivos\.(show|vista-previa)|fotos\.show|hoja\.show)|sesion\.viva|verification\.verify)$~';
+    private const SIN_PANTALLA = '~^(ecosistema\.|interno\.|storage\.|sanctum\.|pulse|telescope)|\.(descargar|download|data|archivo|exportar|comprobante|evidencia|summary|buscar|verificar)$|^(fotos\.show|insumos\.(consolidado|formato|ficha|facturas\.comprobacion(\.mes)?)|nube\.(callback|conectar)|notificaciones\.open|secciones\.(archivos\.(show|vista-previa)|fotos\.show|hoja\.show)|sesion\.viva|vacaciones\.seleccion\.excel|verification\.verify)$~';
 
     /** Pantallas sin sesión. */
     private const DE_ACCESO = ['login', 'password.request', 'password.reset'];
@@ -116,6 +116,7 @@ class AccesibilidadRutasTest extends TestCase
             in_array($nombre, ['insumos.cotizaciones.show', 'insumos.cotizaciones.edit'], true) => ['cotizacion' => $r['cotizacion']->id],
             $nombre === 'insumos.facturas.show' => ['factura' => $r['factura']->id],
             in_array($nombre, ['equipos.edit'], true) => ['equipo' => $r['equipo']],
+            $nombre === 'vacaciones.seleccion.cargar' => ['empleado' => $r['empleado']->id],
             $nombre === 'usuarios.edit' => ['user' => $this->cuentas['Estación']->id],
             in_array($nombre, ['secciones.show', 'secciones.columnas.index'], true) => ['seccion' => $r['seccion']],
             $nombre === 'secciones.importaciones.show' => ['seccion' => $r['seccion'], 'importacion' => $r['importacion']->id],

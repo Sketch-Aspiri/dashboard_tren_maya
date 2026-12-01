@@ -56,6 +56,8 @@ trait DatosDeAccesibilidad
             $this->cuentas[$rol] = $usuario;
         }
         $this->cuentas['Administrador']->assignRole('Jefe de Zona');
+        // Jefe de estación: ve la carga de vacaciones de su personal.
+        $this->cuentas['Estación']->forceFill(['area' => 'jefe'])->save();
         $captura = $this->cuentas['Estación']->id;
         $this->cuentas['Administrador']->notify(new AvisoDashboard('Aviso de ejemplo', 'Texto del aviso', route('dashboard'), 'insumos'));
 
@@ -97,6 +99,11 @@ trait DatosDeAccesibilidad
         $this->crear(M\VacacionDiaInhabil::class, ['anio' => $siguiente, 'fecha' => "{$siguiente}-01-01", 'nombre' => 'Año nuevo']);
         $plan = $this->crear(M\VacacionPlan::class, ['anio' => $siguiente, 'empleado_id' => $empleado->id, 'estacion_id' => $estacion->id, 'dias_correspondientes' => 20, 'estado' => 'enviada', 'enviada_at' => now()]);
         $this->crear(M\VacacionSeleccion::class, ['plan_id' => $plan->id, 'trimestre' => 1, 'catalogo_periodo_id' => $catalogo->id]);
+
+        // Otra estación ya en Edificio, para la revisión con visto bueno.
+        $otra = M\Estacion::query()->where('id', '!=', $estacion->id)->orderBy('orden')->skip(1)->firstOrFail();
+        M\Empleado::factory()->create(['estacion_id' => $otra->id]);
+        $this->crear(M\VacacionEstacionEnvio::class, ['anio' => $siguiente, 'estacion_id' => $otra->id, 'estado' => 'en_edificio', 'enviada_at' => now()]);
     }
 
     private function sembrarInsumos(M\Estacion $estacion, int $anio, int $mes, int $captura): void

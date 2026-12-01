@@ -9,6 +9,7 @@ use App\Models\PtarRegistro;
 use App\Models\SolicitudInsumo;
 use App\Models\SolicitudPapeleria;
 use App\Models\User;
+use App\Models\VacacionEstacionEnvio;
 use App\Models\VacacionPeriodo;
 use App\Models\VacacionPlan;
 use App\Models\VacacionSolicitud;
@@ -48,13 +49,13 @@ final class PendientesZona
             $filas[] = $this->fila('vacaciones', __('Cambios al rol de vacaciones'), $this->envios(VacacionSolicitud::query(), VacacionSolicitud::PENDIENTE), route('vacaciones.solicitudes.index'));
         }
 
-        if ($usuario->can('gestionar', VacacionPlan::class)) {
+        if ($usuario->can('vistoBueno', VacacionPlan::class)) {
             $anio = (int) config('vacaciones.anio_seleccion');
             $filas[] = $this->fila(
                 'seleccion',
                 __('Selección de vacaciones :anio', ['anio' => $anio]),
-                VacacionPlan::query()->where('anio', $anio)->where('estado', VacacionPlan::ENVIADA)->count(),
-                route('vacaciones.seleccion.revision', ['estado' => VacacionPlan::ENVIADA]),
+                VacacionEstacionEnvio::query()->where(['anio' => $anio, 'estado' => VacacionEstacionEnvio::EN_EDIFICIO])->count(),
+                route('vacaciones.seleccion.revision'),
             );
         }
 

@@ -20,7 +20,7 @@ use Tests\TestCase;
 
 /**
  * Selección de vacaciones 2027 por el personal: catálogo con la regla del Excel 2026, restricciones
- * (periodos autorizados, días por antigüedad, un periodo por trimestre, tope por estación) y revisión de la Zona.
+ * (periodos autorizados, días por antigüedad, un periodo por trimestre, tope por estación) y avance por estación (el envío y el visto bueno, en VacacionEstacionTest).
  */
 class VacacionSeleccionTest extends TestCase
 {
@@ -104,7 +104,7 @@ class VacacionSeleccionTest extends TestCase
         $this->assertSame(0, VacacionDiasCorrespondientes::para(CarbonImmutable::parse('2027-07-01'), 2027));
     }
 
-    public function test_person_picks_sends_and_zone_authorizes(): void
+    public function test_person_picks_and_sends_complete_selection(): void
     {
         $persona = $this->persona();
         $a = $this->periodo('2027-01-11', 10);
@@ -117,11 +117,7 @@ class VacacionSeleccionTest extends TestCase
         $this->como($persona)->put(route('vacaciones.mi.guardar'), ['periodos' => [1 => $a->id, 2 => $b->id]])->assertSessionHasNoErrors();
         $this->como($persona)->post(route('vacaciones.mi.enviar'))->assertSessionHasNoErrors();
 
-        $plan = VacacionPlan::query()->firstOrFail();
-        $this->assertSame('enviada', $plan->estado);
-
-        $this->como($this->zona())->post(route('vacaciones.seleccion.autorizar', $plan))->assertSessionHasNoErrors();
-        $this->assertSame('autorizada', $plan->fresh()->estado);
+        $this->assertSame('enviada', VacacionPlan::query()->firstOrFail()->estado);
     }
 
     public function test_rejects_unauthorized_period_excess_days_and_two_in_a_quarter(): void
@@ -170,22 +166,16 @@ class VacacionSeleccionTest extends TestCase
         $this->como($this->persona($otra))->put(route('vacaciones.mi.guardar'), ['periodos' => [1 => $periodo->id]])->assertSessionHasNoErrors();
     }
 
-    public function test_rejected_plan_can_be_corrected_and_withdraw_works(): void
+    public function test_person_can_withdraw_and_correct_while_station_is_open(): void
     {
         $persona = $this->persona();
-        $this->como($persona)->put(route('vacaciones.mi.guardar'), ['periodos' => [1 => $this->periodo('2027-01-11', 10)->id, 2 => $this->periodo('2027-05-10', 10)->id]]);
-        $this->como($persona)->post(route('vacaciones.mi.enviar'));
+        $this->envia($persona, $this->periodo('2027-01-11', 10)->id, $this->periodo('2027-05-10', 10)->id);
         $plan = VacacionPlan::query()->firstOrFail();
 
-        $this->como($this->zona())->post(route('vacaciones.seleccion.rechazar', $plan), ['comentario' => ''])->assertSessionHasErrors('comentario');
-        $this->como($this->zona())->post(route('vacaciones.seleccion.rechazar', $plan), ['comentario' => 'Cambia mayo'])->assertSessionHasNoErrors();
-        $this->assertSame('rechazada', $plan->fresh()->estado);
-
-        $this->como($persona)->put(route('vacaciones.mi.guardar'), ['periodos' => [1 => $this->periodo('2027-01-11', 10)->id, 2 => $this->periodo('2027-06-14', 10)->id]])->assertSessionHasNoErrors();
-        $this->assertSame('borrador', $plan->fresh()->estado);
-        $this->como($persona)->post(route('vacaciones.mi.enviar'))->assertSessionHasNoErrors();
         $this->como($persona)->post(route('vacaciones.mi.retirar'))->assertSessionHasNoErrors();
         $this->assertSame('borrador', $plan->fresh()->estado);
+        $this->envia($persona, $this->periodo('2027-01-11', 10)->id, $this->periodo('2027-06-14', 10)->id);
+        $this->assertSame('enviada', $plan->fresh()->estado);
     }
 
     public function test_person_without_days_cannot_send(): void
@@ -208,7 +198,7 @@ class VacacionSeleccionTest extends TestCase
         $this->como($persona)->delete(route('profile.destroy'))->assertForbidden();
     }
 
-    public function test_station_sees_only_its_people_and_cannot_resolve(): void
+    public function test_station_sees_only_its_people_and_cannot_approve(): void
     {
         $otra = Estacion::factory()->create(['nombre' => 'Bacalar', 'codigo' => '29']);
         $propia = $this->persona();
@@ -224,7 +214,7 @@ class VacacionSeleccionTest extends TestCase
 
         $this->como($cuenta)->get(route('vacaciones.seleccion.revision'))
             ->assertOk()->assertSee($propia->empleado->nombre_completo, false)->assertDontSee($ajena->empleado->nombre_completo, false);
-        $this->como($cuenta)->post(route('vacaciones.seleccion.autorizar', VacacionPlan::query()->where('estacion_id', $this->estacion->id)->first()))->assertForbidden();
+        $this->como($cuenta)->post(route('vacaciones.seleccion.visto-bueno', $this->estacion))->assertForbidden();
         $this->como($cuenta)->get(route('vacaciones.seleccion.catalogo'))->assertForbidden();
     }
 
@@ -294,28 +284,6 @@ class VacacionSeleccionTest extends TestCase
         $this->assertFalse($cuenta->fresh()->hasRole('Personal'));
     }
 
-    public function test_edificio_picks_its_own_and_approves_others_and_itself(): void
-    {
-        $empleado = Empleado::factory()->create(['estacion_id' => $this->estacion->id]);
-        $edificio = User::factory()->create();
-        $edificio->forceFill(['empleado_id' => $empleado->id])->save();
-        $edificio->assignRole('Edificio');
-        $persona = $this->persona();
-
-        foreach ([$persona, $edificio] as $u) {
-            $this->como($u)->put(route('vacaciones.mi.guardar'), ['periodos' => [1 => $this->periodo('2027-01-11', 10)->id, 2 => $this->periodo('2027-05-10', 10)->id]])->assertSessionHasNoErrors();
-            $this->como($u)->post(route('vacaciones.mi.enviar'))->assertSessionHasNoErrors();
-        }
-
-        $ajena = VacacionPlan::query()->where('empleado_id', $persona->empleado_id)->firstOrFail();
-        $propia = VacacionPlan::query()->where('empleado_id', $empleado->id)->firstOrFail();
-
-        $this->como($edificio)->post(route('vacaciones.seleccion.autorizar', $ajena))->assertSessionHasNoErrors();
-        $this->assertSame('autorizada', $ajena->fresh()->estado);
-        $this->como($edificio)->post(route('vacaciones.seleccion.autorizar', $propia))->assertSessionHasNoErrors();
-        $this->assertSame('autorizada', $propia->fresh()->estado);
-    }
-
     private function envia(User $persona, int ...$periodos): void
     {
         $this->como($persona)->put(route('vacaciones.mi.guardar'), ['periodos' => [1 => $periodos[0], 2 => $periodos[1] ?? null]])->assertSessionHasNoErrors();
@@ -349,7 +317,7 @@ class VacacionSeleccionTest extends TestCase
         $this->como($zona)->get(route('vacaciones.seleccion.calendario', ['mes' => 13]))->assertSessionHasErrors('mes');
 
         $plan = VacacionPlan::query()->where('empleado_id', $ana->empleado_id)->firstOrFail();
-        $this->como($zona)->post(route('vacaciones.seleccion.autorizar', $plan));
+        $plan->update(['estado' => VacacionPlan::AUTORIZADA]);
         $this->como($zona)->get(route('vacaciones.seleccion.calendario', ['mes' => 1, 'estado' => 'autorizada']))
             ->assertOk()->assertSee('Ana Prueba Uno')->assertDontSee('Beto Prueba Dos');
     }

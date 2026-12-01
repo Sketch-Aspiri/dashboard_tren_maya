@@ -1,8 +1,7 @@
 @php
     $chips = ['borrador' => 'ins-chip-neutro', 'enviada' => 'ins-chip-info', 'autorizada' => 'ins-chip-ok', 'rechazada' => 'ins-chip-error'];
-    $nombres = ['borrador' => __('Borrador'), 'enviada' => __('Enviada a la Zona'), 'autorizada' => __('Autorizada'), 'rechazada' => __('Requiere cambios')];
-    $editable = $plan->editable();
-    $trimestres = [1 => __('Enero a marzo'), 2 => __('Abril a junio'), 3 => __('Julio a septiembre'), 4 => __('Octubre a diciembre')];
+    $nombres = ['borrador' => __('Borrador'), 'enviada' => __('Enviada a tu jefe'), 'autorizada' => __('Autorizada'), 'rechazada' => __('Requiere cambios')];
+    $editable = $plan->editable() && $abierta;
     $elegidosDias = $plan->diasElegidos();
 @endphp
 
@@ -32,8 +31,16 @@
                     {{ __('Elige como máximo un periodo por trimestre. Los periodos son de 5 o 10 días hábiles (ya sin días inhábiles). Llevas :x de :n días.', ['x' => $elegidosDias, 'n' => $plan->dias_correspondientes]) }}
                     {{ __('En tu estación pueden coincidir :t personas a la vez; los periodos llenos aparecen bloqueados.', ['t' => $tope]) }}
                 </p>
-                @if ($plan->estado === 'rechazada' && $plan->comentario)
-                    <p class="text-sm text-gray-900"><span class="font-semibold">{{ __('Comentario de la Zona:') }}</span> {{ $plan->comentario }}</p>
+                @if ($plan->comentario && in_array($plan->estado, ['rechazada', 'borrador'], true))
+                    <p class="text-sm text-gray-900"><span class="font-semibold">{{ __('Comentario:') }}</span> {{ $plan->comentario }}</p>
+                @endif
+                @if ($plan->sin_vacaciones)
+                    <p class="text-sm text-gray-900">{{ __('Tu jefe de estación te marcó sin vacaciones este año.') }}</p>
+                @elseif ($plan->cargada_por)
+                    <p class="text-sm text-gray-900">{{ __('Esta selección la cargó tu jefe de estación.') }}</p>
+                @endif
+                @if (! $abierta && $plan->estado !== 'autorizada')
+                    <p class="text-sm text-gray-900">{{ __('Tu estación ya se envió a Edificio: la selección no se puede cambiar.') }}</p>
                 @endif
                 @if ($plan->dias_correspondientes === 0)
                     <p class="ins-aviso-error">{{ __('No te corresponden vacaciones en este año. Si es un error, avisa a la Zona.') }}</p>
@@ -47,34 +54,7 @@
                     @csrf
                     @method('PUT')
 
-                    @foreach ($trimestres as $t => $nombreTrimestre)
-                        <fieldset class="ins-card ins-card-pad" @disabled(! $editable)>
-                            <legend class="px-1 font-heading text-base font-semibold text-gray-900">{{ $t }}º {{ __('trimestre') }} · {{ $nombreTrimestre }}</legend>
-                            <div class="mt-2 grid gap-2 sm:grid-cols-2">
-                                <label class="flex min-h-[44px] items-center gap-2 rounded border border-gray-200 px-3 py-2 text-sm">
-                                    <input type="radio" name="periodos[{{ $t }}]" value="" @checked(! isset($elegidos[$t])) class="text-brand-green focus:ring-brand-teal">
-                                    <span>{{ __('Ninguno en este trimestre') }}</span>
-                                </label>
-                                @foreach ($catalogo[$t] ?? [] as $p)
-                                    @php
-                                        $lleno = ($picos[$p->id] ?? 0) >= $tope;
-                                        $marcado = ($elegidos[$t] ?? null) === $p->id;
-                                        $bloqueado = ! $p->autorizado || ($lleno && ! $marcado);
-                                    @endphp
-                                    <label class="flex min-h-[44px] items-center gap-2 rounded border px-3 py-2 text-sm {{ $bloqueado ? 'border-gray-100 text-gray-400' : 'border-gray-200' }}">
-                                        <input type="radio" name="periodos[{{ $t }}]" value="{{ $p->id }}" @checked($marcado) @disabled($bloqueado) class="text-brand-green focus:ring-brand-teal">
-                                        <span class="flex-1">{{ $p->etiqueta() }}</span>
-                                        <span class="text-xs">{{ $p->dias }} {{ __('días') }}</span>
-                                        @if (! $p->autorizado)
-                                            <span class="ins-chip-neutro">{{ $p->nota ?? __('No autorizado') }}</span>
-                                        @elseif ($lleno && ! $marcado)
-                                            <span class="ins-chip-error">{{ __('Lleno') }}</span>
-                                        @endif
-                                    </label>
-                                @endforeach
-                            </div>
-                        </fieldset>
-                    @endforeach
+                    @include('vacaciones.seleccion._periodos')
 
                     @if ($editable)
                         <button type="submit" class="ins-btn-primario">{{ __('Guardar borrador') }}</button>
@@ -85,10 +65,10 @@
                     @if ($editable)
                         <form method="POST" action="{{ route('vacaciones.mi.enviar') }}">
                             @csrf
-                            <button type="submit" class="ins-btn-secundario" @disabled($elegidosDias !== $plan->dias_correspondientes || $plan->dias_correspondientes === 0)>{{ __('Enviar a la Zona') }}</button>
+                            <button type="submit" class="ins-btn-secundario" @disabled($elegidosDias !== $plan->dias_correspondientes || $plan->dias_correspondientes === 0)>{{ __('Enviar a tu jefe') }}</button>
                         </form>
                     @endif
-                    @if ($plan->estado === 'enviada')
+                    @if ($plan->estado === 'enviada' && $abierta)
                         <form method="POST" action="{{ route('vacaciones.mi.retirar') }}">
                             @csrf
                             <button type="submit" class="ins-btn-secundario">{{ __('Retirar envío para corregir') }}</button>
