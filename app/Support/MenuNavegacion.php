@@ -57,8 +57,9 @@ class MenuNavegacion
                     ->filter(fn (array $item) => $usuario->hasAnyRole($item['roles']) && (! ($item['requiere_empleado'] ?? false) || $usuario->empleado_id !== null))
                     ->map(fn (array $item) => [
                         'label' => $item['label'],
-                        'href' => route($item['ruta']),
-                        'activo' => $request->routeIs($item['patron']) && ! $request->routeIs($item['excepto'] ?? ''),
+                        'href' => route($item['ruta'], $item['parametros'] ?? []),
+                        'activo' => $request->routeIs($item['patron']) && ! $request->routeIs($item['excepto'] ?? '')
+                            && collect($item['parametros'] ?? [])->every(fn (string $valor, string $nombre) => $request->route($nombre) === $valor),
                         'nivel' => 0,
                         'oculto' => false,
                         'busqueda' => $item['label'],

@@ -1,6 +1,7 @@
 # Módulo PTAR (plantas de tratamiento de aguas residuales)
 
-Registro mensual y seguimiento de las 10 PTAR de la Zona Oriente. Menú: Recursos materiales → PTAR (`/ptar`).
+Registro mensual y seguimiento de las 10 PTAR de la Zona Oriente. Menú: Mantenimiento → Reporte de Estatus PTAR (`/ptar`). Con áreas estrictas la usan el equipo
+Mantenimiento y el jefe de estación.
 
 ## Qué hace
 

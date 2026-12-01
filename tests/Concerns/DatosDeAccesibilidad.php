@@ -78,6 +78,7 @@ trait DatosDeAccesibilidad
         $this->crear(M\VacacionConsolidado::class, ['semana_inicio' => now()->startOfWeek()->toDateString(), 'ruta' => 'x.xlsx', 'nombre' => 'x.xlsx', 'salen' => 1, 'entran' => 1, 'personas' => 2]);
         $this->sembrarVacaciones($tulum, $empleado, $anio);
         $this->sembrarInsumos($tulum, $anio, $mes, $captura);
+        $this->sembrarMantenimiento($tulum, $captura);
         $this->sembrarServicios($tulum, $anio, $mes, $hoy, $captura);
         $this->sembrarSecciones($tulum);
 
@@ -104,6 +105,15 @@ trait DatosDeAccesibilidad
         $otra = M\Estacion::query()->where('id', '!=', $estacion->id)->orderBy('orden')->skip(1)->firstOrFail();
         M\Empleado::factory()->create(['estacion_id' => $otra->id]);
         $this->crear(M\VacacionEstacionEnvio::class, ['anio' => $siguiente, 'estacion_id' => $otra->id, 'estado' => 'en_edificio', 'enviada_at' => now()]);
+    }
+
+    private function sembrarMantenimiento(M\Estacion $estacion, int $captura): void
+    {
+        $this->crear(M\MantenimientoEstado::class, ['estacion_id' => $estacion->id, 'equipo' => 'elevadores', 'estatus' => 'con_fallas', 'cantidad' => 2]);
+        $reporte = $this->crear(M\MantenimientoReporte::class, ['estacion_id' => $estacion->id, 'equipo' => 'elevadores', 'anomalia' => 'Ruido al subir', 'area' => 'Vestíbulo', 'requerimiento' => 'Revisión', 'objetivo' => 'Operar sin ruido', 'prioridad' => 'urgente', 'estado' => 'por_confirmar', 'reportado_por' => $captura]);
+        $this->crear(M\MantenimientoAvance::class, ['reporte_id' => $reporte->id, 'user_id' => $captura, 'texto' => 'Se revisó', 'estado' => 'por_confirmar']);
+        $this->crear(M\MantenimientoEvidencia::class, ['reporte_id' => $reporte->id, 'ruta' => 'x.jpg', 'nombre' => 'x.jpg']);
+        $this->registros['reporte'] = $reporte;
     }
 
     private function sembrarInsumos(M\Estacion $estacion, int $anio, int $mes, int $captura): void

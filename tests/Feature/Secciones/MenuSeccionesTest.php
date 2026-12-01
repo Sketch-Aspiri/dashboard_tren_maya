@@ -25,7 +25,7 @@ class MenuSeccionesTest extends TestCase
 
         $esperadas = collect(config('navegacion.grupos'))->sum(fn (array $grupo) => count($grupo['secciones']));
 
-        $this->assertSame(6, MenuGrupo::query()->count());
+        $this->assertSame(7, MenuGrupo::query()->count());
         $this->assertSame($esperadas, Seccion::query()->count());
         $this->assertDatabaseHas('secciones', ['slug' => 'escaleras-electricas']);
     }

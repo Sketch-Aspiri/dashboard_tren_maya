@@ -5,6 +5,7 @@ namespace App\Services\Ecosistema;
 use App\Jobs\EnviarActividadTickets;
 use App\Models\Estacion;
 use App\Models\Factura;
+use App\Models\MantenimientoReporte;
 use App\Models\PtarHallazgo;
 use App\Models\SolicitudInsumo;
 use Carbon\CarbonInterface;
@@ -108,6 +109,24 @@ final class ActividadesEcosistema
             $texto.($propuesta !== '' ? ' Propuesta: '.$propuesta : '').' Atiéndelo y registra el avance en el Dashboard.',
             route('ptar.hallazgos.index', [], false),
             $hallazgo,
+        );
+    }
+
+    /** Un reporte de falla se manda a Tickets (a petición de la Zona) → actividad para la estación. */
+    public function mantenimientoReporte(MantenimientoReporte $reporte): void
+    {
+        $reporte->loadMissing('estacion:id,nombre,codigo');
+        $nombre = $this->limpio((string) ($reporte->estacion->nombre ?? 'Una estación'), 40);
+
+        $this->enviar(
+            'mantenimiento_reporte',
+            'dashboard:mantenimiento_reporte:'.$reporte->id,
+            $reporte->estacion->codigo ?? null,
+            'Mantenimiento '.$nombre.': '.$reporte->nombreEquipo(),
+            $this->limpio((string) $reporte->anomalia, 450).' Requerimiento: '.$this->limpio((string) $reporte->requerimiento, 350)
+                .' Prioridad: '.MantenimientoReporte::PRIORIDADES[$reporte->prioridad].'. Registra el avance en el Dashboard.',
+            route('mantenimiento.reportes.show', $reporte, false),
+            $reporte,
         );
     }
 

@@ -5,6 +5,7 @@ namespace App\Services\Pendientes;
 use App\Models\AguaRegistro;
 use App\Models\HorarioPeriodo;
 use App\Models\HorarioSolicitud;
+use App\Models\MantenimientoReporte;
 use App\Models\PtarRegistro;
 use App\Models\SolicitudInsumo;
 use App\Models\SolicitudPapeleria;
@@ -38,6 +39,16 @@ final class PendientesZona
             if ($usuario->can('viewAny', $modelo)) {
                 $filas = [...$filas, ...$this->porMes($clave, $titulo, $modelo)];
             }
+        }
+
+        if ($usuario->can('gestionar', MantenimientoReporte::class)) {
+            $abiertos = MantenimientoReporte::query()->where('estado', '!=', MantenimientoReporte::ATENDIDO);
+            $filas[] = $this->fila('mantenimiento', __('Mantenimiento por confirmar'),
+                (clone $abiertos)->where('estado', MantenimientoReporte::POR_CONFIRMAR)->count(),
+                route('mantenimiento.reportes.index', ['estado' => MantenimientoReporte::POR_CONFIRMAR]));
+            $filas[] = $this->fila('mantenimiento-urgente', __('Mantenimiento extra urgente'),
+                (clone $abiertos)->where('prioridad', MantenimientoReporte::EXTRA_URGENTE)->count(),
+                route('mantenimiento.reportes.index', ['prioridad' => MantenimientoReporte::EXTRA_URGENTE]));
         }
 
         if ($usuario->can('viewAny', HorarioPeriodo::class)) {

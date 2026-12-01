@@ -34,6 +34,8 @@ use App\Http\Controllers\HorarioEdicionController;
 use App\Http\Controllers\HorarioImportacionController;
 use App\Http\Controllers\HorarioSolicitudController;
 use App\Http\Controllers\InventarioEstacionController;
+use App\Http\Controllers\MantenimientoController;
+use App\Http\Controllers\MantenimientoReporteController;
 use App\Http\Controllers\MiVacacionController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\Nube\NubeCredencialController;
@@ -484,6 +486,27 @@ Route::middleware(['auth', 'verified', 'two-factor.verified', 'solo-personal'])-
 
     // PTAR (plantas de tratamiento de aguas residuales): cada estación captura su registro mensual y la Zona
     // lo revisa (ver app/Policies/PtarRegistroPolicy.php).
+    Route::prefix('mantenimiento')->name('mantenimiento.')->group(function () {
+        Route::get('/', [MantenimientoController::class, 'index'])->name('index');
+        Route::get('/estaciones/{estacion}', [MantenimientoController::class, 'estacion'])->whereNumber('estacion')->name('estacion');
+        Route::get('/grupos/{grupo}', [MantenimientoController::class, 'grupo'])->name('grupo');
+        Route::get('/grupos/{grupo}/{equipo}', [MantenimientoController::class, 'equipo'])->name('equipo');
+        Route::get('/fallas', [MantenimientoReporteController::class, 'index'])->name('reportes.index');
+        Route::get('/fallas/crear', [MantenimientoReporteController::class, 'create'])->name('reportes.create');
+        Route::get('/fallas/{reporte}', [MantenimientoReporteController::class, 'show'])->whereNumber('reporte')->name('reportes.show');
+        Route::get('/fallas/{reporte}/fotos/{evidencia}', [MantenimientoReporteController::class, 'evidencia'])
+            ->whereNumber(['reporte', 'evidencia'])->middleware('throttle:insumos-export')->name('evidencia');
+
+        Route::middleware('throttle:insumos-write')->group(function () {
+            Route::put('/estaciones/{estacion}/grupos/{grupo}', [MantenimientoController::class, 'guardar'])->whereNumber('estacion')->name('guardar');
+            Route::post('/fallas', [MantenimientoReporteController::class, 'store'])->name('reportes.store');
+            Route::post('/fallas/{reporte}/avances', [MantenimientoReporteController::class, 'seguir'])->whereNumber('reporte')->name('reportes.seguir');
+            Route::post('/fallas/{reporte}/tickets', [MantenimientoReporteController::class, 'tickets'])->whereNumber('reporte')->name('reportes.tickets');
+            Route::post('/fallas/{reporte}/fotos', [MantenimientoReporteController::class, 'agregarFoto'])->whereNumber('reporte')->name('evidencias.store');
+            Route::delete('/fallas/{reporte}/fotos/{evidencia}', [MantenimientoReporteController::class, 'quitarFoto'])->whereNumber(['reporte', 'evidencia'])->name('evidencias.destroy');
+        });
+    });
+
     Route::prefix('ptar')->name('ptar.')->group(function () {
         Route::get('/', [PtarController::class, 'index'])->name('index');
         Route::get('/descargar', [PtarConsolidadoController::class, 'descargar'])->middleware('throttle:insumos-export')->name('descargar');

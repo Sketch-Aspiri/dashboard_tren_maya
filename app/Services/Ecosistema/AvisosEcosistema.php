@@ -10,6 +10,7 @@ use App\Models\Estacion;
 use App\Models\HorarioConsolidado;
 use App\Models\HorarioPeriodo;
 use App\Models\HorarioSolicitud;
+use App\Models\MantenimientoReporte;
 use App\Models\PtarRegistro;
 use App\Models\SolicitudInsumo;
 use App\Models\User;
@@ -20,6 +21,7 @@ use App\Models\VacacionPlan;
 use App\Models\VacacionSolicitud;
 use App\Notifications\AvisoDashboard;
 use App\Support\Areas;
+use App\Support\Roles;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Log;
@@ -261,7 +263,7 @@ final class AvisosEcosistema
     public function ptarPendiente(Estacion $estacion, bool $observado): void
     {
         $this->enviar(
-            fn () => $this->deEstacion((int) $estacion->id, Areas::deGrupo('recursos-materiales')),
+            fn () => $this->deEstacion((int) $estacion->id, Areas::deGrupo('mantenimiento')),
             'ptar',
             $observado ? __('Registro de PTAR con observaciones') : __('Registro de PTAR pendiente'),
             $observado
@@ -277,11 +279,50 @@ final class AvisosEcosistema
         $aprobada = $registro->estado === PtarRegistro::APROBADA;
 
         $this->enviar(
-            fn () => $this->deEstacion((int) $registro->estacion_id, Areas::deGrupo('recursos-materiales')),
+            fn () => $this->deEstacion((int) $registro->estacion_id, Areas::deGrupo('mantenimiento')),
             'ptar',
             $aprobada ? __('Registro de PTAR aprobado') : __('Registro de PTAR observado'),
             $aprobada ? __('Tu registro de PTAR de :mes fue aprobado.', ['mes' => Carbon::create((int) $registro->anio, (int) $registro->mes, 1)->locale('es')->translatedFormat('F Y')]) : __('Tu registro de PTAR tiene observaciones de Zona.'),
             route('ptar.show', $registro, false),
+        );
+    }
+
+    /** Reporte de falla nuevo → Jefe de Zona y Edificio (no a quien lo registró). */
+    public function mantenimientoReportado(MantenimientoReporte $reporte, User $autor): void
+    {
+        $this->enviar(
+            fn () => $this->jefesDeZona()->merge($this->deEdificio())->reject(fn (User $u) => $u->is($autor))->values(),
+            'mantenimiento',
+            $reporte->prioridad === MantenimientoReporte::EXTRA_URGENTE ? __('Reporte EXTRA URGENTE de mantenimiento') : __('Nuevo reporte de mantenimiento'),
+            __(':estacion reportó una falla en :equipo.', ['estacion' => $this->limpio((string) ($reporte->estacion->nombre ?? __('Una estación')), 40), 'equipo' => $reporte->nombreEquipo()]),
+            route('mantenimiento.reportes.show', $reporte, false),
+        );
+    }
+
+    /**
+     * Seguimiento de un reporte. Lo que hace la Zona en un reporte ajeno avisa a esa estación; de lo que hace la
+     * estación, la Zona solo se entera cuando queda por confirmar.
+     */
+    public function mantenimientoActualizado(MantenimientoReporte $reporte, User $autor): void
+    {
+        $deZona = $autor->hasAnyRole(Roles::ZONA) && $autor->estacionPropiaId() !== $reporte->estacion_id;
+
+        if (! $deZona && $reporte->estado !== MantenimientoReporte::POR_CONFIRMAR) {
+            return;
+        }
+
+        $this->enviar(
+            fn () => ($deZona
+                ? $this->deEstacion((int) $reporte->estacion_id, Areas::deGrupo('mantenimiento'))
+                : $this->jefesDeZona()->merge($this->deEdificio()))->reject(fn (User $u) => $u->is($autor))->values(),
+            'mantenimiento',
+            $deZona ? __('Seguimiento a un reporte de mantenimiento') : __('Reporte de mantenimiento por confirmar'),
+            __(':estacion, :equipo: :estado.', [
+                'estacion' => $this->limpio((string) ($reporte->estacion->nombre ?? __('Una estación')), 40),
+                'equipo' => $reporte->nombreEquipo(),
+                'estado' => mb_strtolower(MantenimientoReporte::ESTADOS[$reporte->estado]),
+            ]),
+            route('mantenimiento.reportes.show', $reporte, false),
         );
     }
 

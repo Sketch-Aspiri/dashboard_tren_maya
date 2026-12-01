@@ -71,7 +71,7 @@ class PendientesInicioTest extends TestCase
 
         $pendientes = $this->pendientesDe($usuario);
 
-        $this->assertSame(['asistencia', 'afluencia', 'insumos', 'agua', 'ptar'], array_keys($pendientes));
+        $this->assertSame(['asistencia', 'afluencia', 'insumos', 'agua', 'mantenimiento', 'ptar'], array_keys($pendientes));
         $this->assertSame('pendiente', $pendientes['asistencia']['estado']);
         $this->assertStringContainsString('9', $pendientes['afluencia']['detalle']);
         // El día 10 los insumos todavía son los de noviembre.
@@ -83,6 +83,7 @@ class PendientesInicioTest extends TestCase
             ->assertSee('Flujo de pasajeros')
             ->assertSee('Solicitud de insumos')
             ->assertSee('Registro de agua')
+            ->assertSee('Equipamiento y mantenimiento')
             ->assertSee('Reporte de Estatus PTAR');
     }
 

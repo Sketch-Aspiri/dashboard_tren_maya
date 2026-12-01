@@ -73,7 +73,7 @@ final class InicioEstacionService
             ->filter(fn (array $grupo) => in_array(Areas::deGrupo($grupo['slug']), $usuario->areas(), true))
             ->flatMap(fn (array $grupo) => $grupo['items'])
             ->filter(fn (array $item) => in_array(Roles::ESTACION, $item['roles'], true))
-            ->map(fn (array $item) => ['etiqueta' => __($item['label']), 'ruta' => route($item['ruta'])])
+            ->map(fn (array $item) => ['etiqueta' => __($item['label']), 'ruta' => route($item['ruta'], $item['parametros'] ?? [])])
             ->values()
             ->all();
     }

@@ -14,6 +14,8 @@ use App\Models\HorarioPeriodo;
 use App\Models\HorarioSolicitud;
 use App\Models\HorarioTurno;
 use App\Models\InventarioEstacion;
+use App\Models\MantenimientoEstado;
+use App\Models\MantenimientoReporte;
 use App\Models\PtarHallazgo;
 use App\Models\PtarRegistro;
 use App\Models\RegistroDiario;
@@ -66,6 +68,7 @@ final class Areas
     public const GRUPOS_BASE = [
         'rrhh' => self::RH,
         'recursos-materiales' => self::RM,
+        'mantenimiento' => self::MANTENIMIENTO,
         'recursos-financieros' => self::FINANZAS,
         'sgd-fis' => self::SEGURIDAD,
     ];
@@ -90,8 +93,10 @@ final class Areas
         AguaRegistro::class => 'recursos-materiales',
         AguaCompra::class => 'recursos-materiales',
         InventarioEstacion::class => 'recursos-materiales',
-        PtarRegistro::class => 'recursos-materiales',
-        PtarHallazgo::class => 'recursos-materiales',
+        PtarRegistro::class => 'mantenimiento',
+        PtarHallazgo::class => 'mantenimiento',
+        MantenimientoEstado::class => 'mantenimiento',
+        MantenimientoReporte::class => 'mantenimiento',
     ];
 
     /**

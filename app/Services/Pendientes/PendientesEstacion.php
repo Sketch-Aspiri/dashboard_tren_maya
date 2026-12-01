@@ -4,6 +4,8 @@ namespace App\Services\Pendientes;
 
 use App\Models\AguaRegistro;
 use App\Models\Estacion;
+use App\Models\MantenimientoEstado;
+use App\Models\MantenimientoReporte;
 use App\Models\PtarPlanta;
 use App\Models\PtarRegistro;
 use App\Models\SolicitudInsumo;
@@ -12,6 +14,7 @@ use App\Models\User;
 use App\Services\Afluencia\AfluenciaService;
 use App\Services\Agua\AguaService;
 use App\Services\AsistenciaCapturaService;
+use App\Services\Mantenimiento\Catalogo;
 use App\Services\Ptar\PtarService;
 use App\Services\SolicitudInsumoService;
 use App\Support\Areas;
@@ -59,6 +62,10 @@ final class PendientesEstacion
             $filas = [...$filas, ...$this->recursosMateriales($estacion)];
         }
 
+        if ($usuario->puedeUsarArea(Areas::deGrupo('mantenimiento'))) {
+            $filas = [...$filas, $this->equipamiento($estacion), ...$this->ptarDe($estacion)];
+        }
+
         // sortBy es estable: dentro de cada estado se respeta el orden de arriba.
         return collect($filas)->filter()->sortBy(fn (array $fila) => self::ORDEN[$fila['estado']])->values();
     }
@@ -103,7 +110,7 @@ final class PendientesEstacion
     }
 
     /**
-     * Insumos, agua y PTAR del mes en curso de cada uno, más lo que la Zona haya devuelto de otros meses.
+     * Insumos y agua del mes en curso de cada uno, más lo que la Zona haya devuelto de otros meses.
      * Papelería no es mensual obligatoria: solo aparece cuando está devuelta.
      *
      * @return list<array<string, string>>
@@ -115,12 +122,48 @@ final class PendientesEstacion
             ['agua', __('Registro de agua'), AguaRegistro::class, 'agua', $this->agua->mesActual()],
         ];
 
-        if (PtarPlanta::query()->where('estacion_id', $estacion->id)->where('activa', true)->exists()) {
-            $modulos[] = ['ptar', __('Reporte de Estatus PTAR'), PtarRegistro::class, 'ptar', $this->ptar->mesActual()];
-        }
-
         $modulos[] = ['papeleria', __('Solicitud de papelería'), SolicitudPapeleria::class, 'papeleria', null];
 
+        return $this->mensuales($estacion, $modulos);
+    }
+
+    /** @return list<array<string, string>> */
+    private function ptarDe(Estacion $estacion): array
+    {
+        if (! PtarPlanta::query()->where('estacion_id', $estacion->id)->where('activa', true)->exists()) {
+            return [];
+        }
+
+        return $this->mensuales($estacion, [['ptar', __('Reporte de Estatus PTAR'), PtarRegistro::class, 'ptar', $this->ptar->mesActual()]]);
+    }
+
+    /** Equipos sin estatus y reportes que siguen abiertos. @return array<string, string> */
+    private function equipamiento(Estacion $estacion): array
+    {
+        $claves = Catalogo::capturables();
+        $faltan = count($claves) - MantenimientoEstado::query()->where('estacion_id', $estacion->id)->whereIn('equipo', $claves)
+            ->where('estatus', '!=', MantenimientoEstado::SIN_DATO)->count();
+        $abiertos = MantenimientoReporte::query()->where('estacion_id', $estacion->id)->where('estado', '!=', MantenimientoReporte::ATENDIDO)->count();
+        $reportes = trans_choice(':n reporte abierto|:n reportes abiertos', $abiertos, ['n' => $abiertos]);
+
+        return $this->fila(
+            'mantenimiento',
+            __('Equipamiento y mantenimiento'),
+            $faltan > 0 ? __('Faltan :n equipos por capturar', ['n' => $faltan]).' · '.$reportes : $reportes,
+            $faltan > 0 ? 'pendiente' : 'listo',
+            $faltan > 0 ? __('Capturar') : __('Ver'),
+            route('mantenimiento.estacion', $estacion),
+        );
+    }
+
+    /**
+     * Estado del mes de cada módulo mensual, más lo que la Zona haya devuelto de otros meses.
+     *
+     * @param  list<array{string, string, class-string, string, array{anio: int, mes: int}|null}>  $modulos
+     * @return list<array<string, string>>
+     */
+    private function mensuales(Estacion $estacion, array $modulos): array
+    {
         $filas = [];
 
         foreach ($modulos as [$clave, $titulo, $modelo, $ruta, $periodo]) {

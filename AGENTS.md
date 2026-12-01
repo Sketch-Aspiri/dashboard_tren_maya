@@ -43,7 +43,8 @@ Es parte del **Sistema de Gestión Territorial Zona Oriente** junto con Tickets
 | Solicitud de insumos | `/insumos` | Fondo rotatorio: revisión de Zona, Coordinación, catálogo, inventario, proveedores, cotizaciones, facturas CFDI verificadas en el SAT y PDF de comprobación |
 | Solicitud de papelería | `/papeleria` | Formato oficial en Excel |
 | Registro de agua | `/agua` | Programa por estación y mes, compras con comprobante |
-| PTAR | `/ptar` | Ver `docs/ptar.md` |
+| Mantenimiento | `/mantenimiento` | 44 equipos en 7 grupos (`config/mantenimiento.php`): cantidad y estatus por estación, reportes de falla con fotos y prioridad (la Zona confirma el cierre), matriz por estación y actividad en Tickets. Planta PTAR se lee del módulo PTAR |
+| PTAR | `/ptar` | Menú Mantenimiento; la usa el equipo Mantenimiento. Ver `docs/ptar.md` |
 | Flujo de pasajeros | `/afluencia` | Captura diaria, tablero y Excel |
 | Secciones dinámicas | `/secciones` | Tablas, hoja de cálculo, documentos, enlaces y nube (ver abajo) |
 | Notificaciones | `/notificaciones` | Campana local |
