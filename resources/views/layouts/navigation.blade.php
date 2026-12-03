@@ -147,7 +147,7 @@
     <!-- Responsive Navigation Menu -->
     <div :class="{'block': open, 'hidden': ! open}" class="hidden border-b border-brand-green/10 xl:hidden">
         <div class="space-y-3 px-4 pt-4">
-            <x-ecosistema-selector class="flex w-full [&>a]:flex-1 [&>a]:justify-center" />
+            <x-ecosistema-selector variante="bloque" />
             <x-buscador-menu id="buscar-nav-movil" :items="$navegacionBuscable" />
         </div>
         <div class="space-y-1 pb-3 pt-3">
