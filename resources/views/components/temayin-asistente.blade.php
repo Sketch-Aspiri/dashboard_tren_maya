@@ -6,11 +6,13 @@
     $usuarioTemayin = auth()->user();
     $temayin = app(\App\Support\Temayin::class);
     $faqsTemayin = $usuarioTemayin ? $temayin->preguntas($usuarioTemayin) : [];
+    // El campo de texto solo aparece si el puente con Temayin IA está configurado (si no, solo preguntas frecuentes).
+    $chatTemayin = $usuarioTemayin && app(\App\Services\Ecosistema\TemayinCliente::class)->activo();
 @endphp
 
 @if ($usuarioTemayin && $faqsTemayin !== [])
     {{-- resources/js/flotante.js lo sube cuando una barra de acciones o el pie ocupan su esquina. --}}
-    <div x-data="temayin" data-faqs="{{ json_encode($faqsTemayin, JSON_UNESCAPED_UNICODE) }}" data-flotante class="fixed bottom-4 right-4 z-50">
+    <div x-data="temayin" data-faqs="{{ json_encode($faqsTemayin, JSON_UNESCAPED_UNICODE) }}" @if ($chatTemayin) data-chat-url="{{ route('temayin.chat') }}" data-configurar-url="{{ config('ecosistema.temayin.url') }}/mi-ia" @endif data-flotante class="fixed bottom-4 right-4 z-50">
         <section x-ref="panel" x-show="open" x-cloak tabindex="-1" id="temayin-panel" role="dialog" aria-label="{{ __('Temayin') }}"
                  x-on:keydown.escape.window="close"
                  class="mb-3 flex max-h-[70vh] w-[calc(100vw-2rem)] max-w-sm flex-col overflow-hidden rounded-xl border border-brand-green/10 bg-white shadow-xl focus:outline-none">
@@ -25,7 +27,7 @@
                 </button>
             </header>
 
-            <div class="space-y-3 overflow-y-auto p-4 text-sm" aria-live="polite">
+            <div x-ref="lista" class="space-y-3 overflow-y-auto p-4 text-sm" aria-live="polite">
                 <p class="rounded-lg bg-brand-mist px-3 py-2 text-gray-800">{{ __('¡Hola! Soy Temayin. Elige una pregunta y te explico cómo funciona el sistema.') }}</p>
 
                 <div x-show="hasNoActive">
@@ -39,6 +41,26 @@
                     </ul>
                 </div>
 
+                <template x-for="m in mensajes">
+                    <div class="space-y-1">
+                        <p x-bind:class="m.clase" x-text="m.texto"></p>
+                        <template x-for="f in m.fuentes">
+                            <p class="px-1 text-xs text-gray-600">
+                                {{ __('Fuente:') }}
+                                <a x-show="f.url" x-bind:href="f.url" target="_blank" rel="noopener" class="font-semibold text-brand-teal hover:underline" x-text="f.titulo"></a>
+                                <span x-show="!f.url" x-text="f.titulo"></span>
+                            </p>
+                        </template>
+                        <a x-show="m.configurar" x-bind:href="m.configurar" target="_blank" rel="noopener" class="inline-flex min-h-[44px] items-center gap-1 font-semibold text-brand-teal hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal">
+                            {{ __('Configurar mi IA') }} <span aria-hidden="true">→</span>
+                        </a>
+                    </div>
+                </template>
+                <p x-show="cargando" x-cloak class="max-w-[95%] rounded-lg bg-brand-mist px-3 py-2 text-gray-700" role="status">{{ __('Temayin está escribiendo…') }}</p>
+                <button x-show="hasMensajes" x-cloak type="button" x-on:click="nuevaConversacion" class="flex items-center gap-1 rounded-md text-sm font-semibold text-brand-teal hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal">
+                    {{ __('Ver preguntas frecuentes') }}
+                </button>
+
                 <div x-show="hasActive" x-cloak class="space-y-3">
                     <p class="ml-auto max-w-[90%] rounded-lg bg-brand-green px-3 py-2 text-white" x-text="activeQuestion"></p>
                     <p class="max-w-[95%] whitespace-pre-line rounded-lg bg-brand-mist px-3 py-2 text-gray-800" x-text="activeAnswer"></p>
@@ -51,6 +73,18 @@
                     </button>
                 </div>
             </div>
+
+            @if ($chatTemayin)
+                <form x-on:submit.prevent="enviar" class="border-t border-brand-green/10 p-3">
+                    <label for="temayin-pregunta" class="sr-only">{{ __('Escribe tu pregunta a Temayin') }}</label>
+                    <div class="flex items-end gap-2">
+                        <textarea id="temayin-pregunta" x-model="pregunta" rows="2" maxlength="1500" placeholder="{{ __('Escribe tu pregunta…') }}"
+                                  class="min-h-[44px] w-full flex-1 rounded-lg border-gray-500 text-sm shadow-sm focus:border-brand-teal focus:ring-2 focus:ring-brand-teal"></textarea>
+                        <button type="submit" x-bind:disabled="cargando" class="inline-flex min-h-[44px] items-center justify-center rounded-lg bg-brand-green px-4 text-sm font-semibold text-white hover:bg-brand-green-dark focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-teal focus-visible:ring-offset-2 disabled:opacity-50">{{ __('Enviar') }}</button>
+                    </div>
+                    <p class="mt-1 text-xs text-gray-600">{{ __('Usa tu propia clave de IA. No escribas datos personales ni contraseñas.') }}</p>
+                </form>
+            @endif
         </section>
 
         {{-- Burbuja flotante: recuerda reportar fallas a Soporte del sistema (en Tickets). Se cierra y no vuelve en la sesión. --}}

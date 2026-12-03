@@ -162,6 +162,11 @@ class AppServiceProvider extends ServiceProvider
             return Limit::perMinute(30)->by($request->user()?->id ?: $request->ip());
         });
 
+        // Temayin IA: cada pregunta llama a un proveedor externo (con la clave de la persona).
+        RateLimiter::for('temayin-chat', function (Request $request) {
+            return Limit::perMinute((int) config('ecosistema.temayin.limite_por_minuto', 6))->by($request->user()?->id ?: $request->ip());
+        });
+
         RateLimiter::for('notificaciones-write', function (Request $request) {
             return Limit::perMinute(60)->by($request->user()?->id ?: $request->ip());
         });

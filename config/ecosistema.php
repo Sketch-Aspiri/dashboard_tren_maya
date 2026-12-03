@@ -64,6 +64,19 @@ return [
         ],
     ],
 
+    // Temayin IA (chatbot con los manuales; cada persona usa su propia clave de IA). El widget de Temayin le pregunta por el
+    // servidor (nunca desde el navegador), firmado con el secreto TEMAYIN_PUENTE_SECRETO_DASHBOARD (el MISMO valor en el .env de
+    // Temayin; 32+ caracteres). Sin secreto el widget solo muestra las preguntas frecuentes.
+    'temayin' => [
+        // Dirección pública (enlace «Configurar mi IA»).
+        'url' => rtrim((string) env('ECOSISTEMA_TEMAYIN_URL', 'https://temayin.zonaorientetm.tech'), '/'),
+        'puente_url' => rtrim((string) (env('ECOSISTEMA_PUENTE_TEMAYIN_URL') ?: env('ECOSISTEMA_TEMAYIN_URL', 'https://temayin.zonaorientetm.tech')), '/'),
+        'secreto' => env('TEMAYIN_PUENTE_SECRETO_DASHBOARD'),
+        // Debe superar el tiempo que Temayin espera a la IA del proveedor (60 s).
+        'timeout' => 70,
+        'limite_por_minuto' => 6,
+    ],
+
     // Foto de perfil única: el portal es el origen; este sistema guarda una copia y avisa de sus cambios.
     'avatares' => [
         'directorio' => 'avatars',

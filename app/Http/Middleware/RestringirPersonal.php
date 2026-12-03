@@ -14,7 +14,7 @@ use Symfony\Component\HttpFoundation\Response;
 class RestringirPersonal
 {
     /** Nombres de ruta exactos permitidos (nada de 'dashboard.*': ahí vive el asistente de IA). */
-    private const EXACTAS = ['dashboard', 'profile.edit', 'profile.update', 'fotos.show', 'logout'];
+    private const EXACTAS = ['dashboard', 'profile.edit', 'profile.update', 'fotos.show', 'logout', 'temayin.chat'];
 
     /** Prefijos de nombre de ruta permitidos. */
     private const PREFIJOS = ['vacaciones.mi.', 'profile.foto.', 'notificaciones.'];

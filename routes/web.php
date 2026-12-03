@@ -18,6 +18,7 @@ use App\Http\Controllers\CotizacionIaController;
 use App\Http\Controllers\CotizacionReporteController;
 use App\Http\Controllers\CumpleanosController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\TemayinChatController;
 use App\Http\Controllers\EcosistemaReporteController;
 use App\Http\Controllers\EcosistemaSesionController;
 use App\Http\Controllers\EmpleadoController;
@@ -102,6 +103,11 @@ Route::middleware(['auth', 'verified', 'two-factor.verified', 'solo-personal'])-
     Route::post('/dashboard/asistente', AsistenteController::class)
         ->middleware('throttle:ia')
         ->name('dashboard.asistente');
+
+    // Pregunta del widget de Temayin a Temayin IA (servidor a servidor, con la clave de IA de la propia persona).
+    Route::post('/temayin/chat', TemayinChatController::class)
+        ->middleware('throttle:temayin-chat')
+        ->name('temayin.chat');
 
     // Reportar una falla a Soporte en Tickets con el contexto de la página.
     Route::get('/ecosistema/reportar', EcosistemaReporteController::class)

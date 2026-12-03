@@ -126,6 +126,26 @@ final class FirmaPuente
         ];
     }
 
+    /** Encabezados para preguntarle a Temayin IA: mismo formato, secreto propio (TEMAYIN_PUENTE_SECRETO_DASHBOARD). */
+    public function encabezadosTemayin(string $metodo, string $ruta, string $cuerpo = ''): array
+    {
+        $sistema = (string) config('ecosistema.sistema');
+        $fecha = (string) now()->getTimestamp();
+        $nonce = Str::random(40);
+
+        return [
+            self::SISTEMA => $sistema,
+            self::FECHA => $fecha,
+            self::NONCE => $nonce,
+            self::FIRMA => $this->calcular((string) config('ecosistema.temayin.secreto'), $metodo, $ruta, [], $sistema, $fecha, $nonce, $cuerpo),
+        ];
+    }
+
+    public function temayinConfigurado(): bool
+    {
+        return strlen((string) config('ecosistema.temayin.secreto')) >= 32;
+    }
+
     public function portalConfigurado(): bool
     {
         return strlen((string) config('ecosistema.puente.portal.secreto')) >= 32;
